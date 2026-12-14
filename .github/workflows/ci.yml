@@ -1,0 +1,28 @@
+name: CI
+on: { push: { branches: [main] }, pull_request: {} }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres: { image: postgres:16-alpine, env: { POSTGRES_USER: ao, POSTGRES_PASSWORD: ao, POSTGRES_DB: agent_ops }, options: --health-cmd "pg_isready -U ao" --health-interval 5s --health-timeout 3s --health-retries 10, ports: ["5432:5432"] }
+      redis: { image: redis:7-alpine, ports: ["6379:6379"] }
+    env:
+      DATABASE_URL: postgres://ao:ao@localhost:5432/agent_ops
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-secret-for-tests-only-123456
+      AGENT_TOKEN_PEPPER: ci-pepper-for-tests-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate (validates migration SQL)
+        run: pnpm db:migrate
+      - run: pnpm typecheck
+      - run: pnpm test:unit
+      - run: pnpm test:integration
+      - run: pnpm build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - run: pnpm test:e2e
