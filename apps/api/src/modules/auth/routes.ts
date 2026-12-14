@@ -12,7 +12,7 @@ export async function registerAuth(app: FastifyInstance, ctx: Ctx) {
     const refresh = newToken(); const hash = hashToken(refresh, ctx.env.JWT_SECRET);
     await db.insert(refreshTokens).values({ userId: user.id, tokenHash: hash, expiresAt: new Date(Date.now() + 30 * 864e5) });
     const access = signJwt({ sub: user.id, email: user.email, role: user.role, name: user.name }, ctx.env.JWT_SECRET);
-    (reply as any).setCookie("refresh_token", refresh, { httpOnly: true, path: "/auth", maxAge: 30 * 86400, sameSite: "lax" });
+    (reply as any).setCookie("refresh_token", refresh, { httpOnly: true, path: "/", maxAge: 30 * 86400, sameSite: "lax" });
     return { accessToken: access, user: { id: user.id, email: user.email, name: user.name, role: user.role } };
   }
   app.post("/auth/register", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {

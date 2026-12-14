@@ -5,13 +5,14 @@ import { buildApp } from "./app.js";
 let app: any, base: string, token: string, projectId: string;
 const auth = () => ({ authorization: `Bearer ${token}`, "content-type": "application/json" });
 async function req(method: string, path: string, body?: unknown, headers: any = auth()) {
-  const res = await app.inject({ method, url: path, headers, payload: body ? JSON.stringify(body) : undefined });
+  const hdrs = { ...headers }; if (body === undefined) delete hdrs["content-type"];
+  const res = await app.inject({ method, url: path, headers: hdrs, payload: body ? JSON.stringify(body) : undefined });
   let parsed: any = {}; try { parsed = res.json(); } catch {}
   return { status: res.statusCode, body: parsed };
 }
 async function waitFor(fn: () => Promise<boolean>, timeout = 20000) { const t0 = Date.now(); while (Date.now() - t0 < timeout) { if (await fn()) return; await new Promise((r) => setTimeout(r, 300)); } throw new Error("waitFor timeout"); }
 beforeAll(async () => {
-  const built = await buildApp({ env: { NODE_ENV: "test", DATABASE_URL: "pglite://memory", REDIS_URL: process.env.REDIS_URL ?? "redis://localhost:6379", JWT_SECRET: "test-secret-for-integration-1234", AGENT_TOKEN_PEPPER: "test-pepper-integration", LOG_LEVEL: "silent", EMBED_WORKER: "1" } as any });
+  const built = await buildApp({ env: { NODE_ENV: "test", DATABASE_URL: "pglite://memory", REDIS_URL: process.env.REDIS_URL && process.env.REDIS_URL.trim() ? process.env.REDIS_URL : "redis://localhost:6379/9", JWT_SECRET: "test-secret-for-integration-1234", AGENT_TOKEN_PEPPER: "test-pepper-integration", LOG_LEVEL: "silent", EMBED_WORKER: "1" } as any });
   app = built.app; await app.listen({ port: 0, host: "127.0.0.1" });
   base = `http://127.0.0.1:${app.server.address().port}`;
   const r = await req("POST", "/auth/register", { email: "admin@test.local", password: "password-123", name: "Admin" }, { "content-type": "application/json" });
@@ -105,4 +106,105 @@ describe("agent operations platform", () => {
     expect(got?.type).toBe("task.created");
     ws.close();
   }, 30000);
+
+  it("disabled agent credentials are rejected everywhere", async () => {
+    const a = (await req("POST", "/agents", { name: "to-disable" })).body;
+    expect((await req("DELETE", `/agents/${a.id}`)).status).toBe(200);
+    const res = await app.inject({ method: "POST", url: "/agent/heartbeat", headers: { authorization: `Bearer ${a.token}`, "content-type": "application/json" }, payload: "{}" });
+    expect(res.statusCode).toBe(401);
+  });
+  it("heartbeat broadcasts status_changed only on change (no timeline spam)", async () => {
+    const a = (await req("POST", "/agents", { name: "hb-agent" })).body;
+    const hb = (status: string) => app.inject({ method: "POST", url: "/agent/heartbeat", headers: { authorization: `Bearer ${a.token}`, "content-type": "application/json" }, payload: JSON.stringify({ status }) });
+    expect((await hb("online")).statusCode).toBe(200);
+    expect((await hb("online")).statusCode).toBe(200);
+    expect((await hb("working")).statusCode).toBe(200);
+    const evs = (await req("GET", `/events?actorId=${a.id}&type=agent.status_changed`)).body;
+    expect(evs.length).toBe(2);
+    expect(evs.some((e: any) => e.type === "agent.heartbeat")).toBe(false);
+  });
+  it("assignment guards: completed task and double-assignment are rejected", async () => {
+    const done = (await req("POST", "/tasks", { projectId, title: "already done" })).body;
+    await req("PATCH", `/tasks/${done.id}`, { status: "todo" });
+    await req("PATCH", `/tasks/${done.id}`, { status: "in_progress" });
+    await req("PATCH", `/tasks/${done.id}`, { status: "completed" });
+    const a1 = (await req("POST", "/agents", { name: "guard-agent" })).body;
+    expect((await req("POST", `/tasks/${done.id}/assign`, { agentId: a1.id })).status).toBe(409);
+    const t = (await req("POST", "/tasks", { projectId, title: "single assignment" })).body;
+    expect((await req("POST", `/tasks/${t.id}/assign`, { agentId: a1.id })).status).toBe(200);
+    const a2 = (await req("POST", "/agents", { name: "guard-agent-2" })).body;
+    expect((await req("POST", `/tasks/${t.id}/assign`, { agentId: a2.id })).status).toBe(409);
+  });
+  it("cancelling a task cancels its active run", async () => {
+    const a = (await req("POST", "/agents", { name: "cancel-agent" })).body;
+    const t = (await req("POST", "/tasks", { projectId, title: "cancel me" })).body;
+    const runId = (await req("POST", `/tasks/${t.id}/assign`, { agentId: a.id })).body.run.id;
+    expect((await req("POST", `/tasks/${t.id}/cancel`, {})).status).toBe(200);
+    expect((await req("GET", `/runs/${runId}`)).body.status).toBe("cancelled");
+    expect((await req("GET", `/tasks/${t.id}`)).body.status).toBe("cancelled");
+  });
+  it("approval gate: progress is blocked while pending; SDK handler waits for approval", async () => {
+    // raw agent: progress during pending_approval -> 409, after approve -> 200
+    const raw = (await req("POST", "/agents", { name: "gate-raw" })).body;
+    const ws = new WebSocket(`${base.replace("http", "ws")}/agent/ws`, { headers: { authorization: `Bearer ${raw.token}` } });
+    await new Promise<void>((res, rej) => { ws.once("open", () => res()); ws.once("error", rej); });
+    const t1 = (await req("POST", "/tasks", { projectId, title: "gate raw", approvalRequired: true })).body;
+    const runId1 = (await req("POST", `/tasks/${t1.id}/assign`, { agentId: raw.id })).body.run.id;
+    const dispatch: any = await new Promise((resolve) => { ws.on("message", (m) => { const f = JSON.parse(String(m)); if (f.type === "task.dispatch") resolve(f); }); setTimeout(() => resolve(null), 15000); });
+    expect(dispatch?.runId).toBe(runId1);
+    ws.send(JSON.stringify({ type: "ack", runId: runId1 }));
+    await waitFor(async () => (await req("GET", `/runs/${runId1}`)).body.status === "pending_approval");
+    const prog = await app.inject({ method: "POST", url: `/agent/runs/${runId1}/progress`, headers: { authorization: `Bearer ${raw.token}`, "content-type": "application/json" }, payload: JSON.stringify({ progress: 10 }) });
+    expect(prog.statusCode).toBe(409);
+    const ap = (await req("GET", "/approvals?status=pending")).body.find((x: any) => x.runId === runId1);
+    await req("POST", `/approvals/${ap.id}/approve`, {});
+    const prog2 = await app.inject({ method: "POST", url: `/agent/runs/${runId1}/progress`, headers: { authorization: `Bearer ${raw.token}`, "content-type": "application/json" }, payload: JSON.stringify({ progress: 10 }) });
+    expect(prog2.statusCode).toBe(200);
+    ws.close();
+    // SDK agent: handler must not run until approved
+    let ran = false;
+    const sdkAgent = (await req("POST", "/agents", { name: "gate-sdk" })).body;
+    const client = new AgentClient({ endpoint: base, token: sdkAgent.token, heartbeatMs: 2000, handler: async () => { ran = true; return { summary: "sdk gated done" }; } });
+    await client.connect();
+    const t2 = (await req("POST", "/tasks", { projectId, title: "gate sdk", approvalRequired: true })).body;
+    const runId2 = (await req("POST", `/tasks/${t2.id}/assign`, { agentId: sdkAgent.id })).body.run.id;
+    await waitFor(async () => (await req("GET", `/runs/${runId2}`)).body.status === "pending_approval");
+    await new Promise((r) => setTimeout(r, 800));
+    expect(ran).toBe(false);
+    const ap2 = (await req("GET", "/approvals?status=pending")).body.find((x: any) => x.runId === runId2);
+    await req("POST", `/approvals/${ap2.id}/approve`, {});
+    await waitFor(async () => (await req("GET", `/runs/${runId2}`)).body.status === "completed");
+    expect(ran).toBe(true);
+    await client.disconnect();
+  }, 90000);
+  it("project isolation: task/event lists are scoped; member removal is per-project", async () => {
+    const u = await req("POST", "/auth/register", { email: `iso-${Date.now()}@test.local`, password: "password-123", name: "Iso" }, { "content-type": "application/json" });
+    const uH = { authorization: `Bearer ${u.body.accessToken}`, "content-type": "application/json" };
+    const p2 = (await req("POST", "/projects", { name: "IsoProj" })).body;
+    await req("POST", `/projects/${projectId}/members`, { userId: u.body.user.id });
+    await req("POST", `/projects/${p2.id}/members`, { userId: u.body.user.id });
+    const t2 = (await req("POST", "/tasks", { projectId: p2.id, title: "iso secret" })).body;
+    let mine = (await req("GET", "/tasks", undefined, uH)).body;
+    expect(mine.some((t: any) => t.id === t2.id)).toBe(true);
+    await req("DELETE", `/projects/${p2.id}/members/${u.body.user.id}`);
+    mine = (await req("GET", "/tasks", undefined, uH)).body;
+    expect(mine.some((t: any) => t.id === t2.id)).toBe(false);
+    expect((await req("GET", `/projects/${p2.id}`, undefined, uH)).status).toBe(403);
+    expect((await req("GET", `/projects/${projectId}`, undefined, uH)).status).toBe(200);
+    const evs = (await req("GET", `/events?projectId=${p2.id}`, undefined, uH)).body;
+    expect(evs.length).toBe(0);
+  });
+  it("refresh token rotation: reuse of the old refresh token fails", async () => {
+    const login = await app.inject({ method: "POST", url: "/auth/login", headers: { "content-type": "application/json" }, payload: JSON.stringify({ email: "admin@test.local", password: "password-123" }) });
+    expect(login.statusCode).toBe(200);
+    const cookie1 = String(login.headers["set-cookie"]).split(";")[0];
+    const r1 = await app.inject({ method: "POST", url: "/auth/refresh", headers: { cookie: cookie1, "content-type": "application/json" }, payload: "{}" });
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json().accessToken).toBeTruthy();
+    const reuse = await app.inject({ method: "POST", url: "/auth/refresh", headers: { cookie: cookie1, "content-type": "application/json" }, payload: "{}" });
+    expect(reuse.statusCode).toBe(401);
+    const cookie2 = String(r1.headers["set-cookie"]).split(";")[0];
+    const r2 = await app.inject({ method: "POST", url: "/auth/refresh", headers: { cookie: cookie2, "content-type": "application/json" }, payload: "{}" });
+    expect(r2.statusCode).toBe(200);
+  });
 });

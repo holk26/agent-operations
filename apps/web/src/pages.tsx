@@ -122,6 +122,7 @@ export function Tasks() {
         {(["kanban", "list"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-sm capitalize ${view === v ? "bg-white/10 font-semibold text-white" : "text-zinc-400 hover:text-zinc-200"}`}>{v}</button>)}
       </div></div>
 
+    {move.error && <p role="alert" className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">{(move.error as Error).message}</p>}
     {tasks.isLoading ? <Loading rows={2} /> : tasks.error ? <QueryError error={tasks.error} /> : !all.length ? <EmptyState title="No tasks yet" hint="Create your first task above, then assign it to an agent." /> :
     view === "kanban" ? <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">{STATUSES.map((s) => {
       const items = all.filter((t: any) => t.status === s);

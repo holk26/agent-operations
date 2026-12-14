@@ -4,7 +4,7 @@ export const EnvSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default("0.0.0.0"),
   DATABASE_URL: z.string().min(1).default("pglite://memory"),
-  REDIS_URL: z.string().optional(),
+  REDIS_URL: z.string().optional().transform((v) => (v && v.trim() ? v : undefined)),
   JWT_SECRET: z.string().min(16).default("dev-secret-change-me-please-1234"),
   AGENT_TOKEN_PEPPER: z.string().min(8).default("dev-pepper-change-me"),
   CORS_ORIGIN: z.string().default("http://localhost:5173"),

@@ -2,7 +2,7 @@ import type { FastifyRequest, FastifyReply } from "fastify";
 import { verifyJwt, hashToken } from "./security.js";
 import type { Ctx } from "./context.js";
 import { eq } from "drizzle-orm";
-import { agentCredentials } from "@ao/database";
+import { agentCredentials, agents } from "@ao/database";
 export interface AuthUser { id: string; email: string; role: string; name: string; }
 declare module "fastify" { interface FastifyRequest { authUser?: AuthUser; authAgentId?: string; } }
 export function requireUser(ctx: Ctx) {
@@ -24,6 +24,8 @@ export async function requireAgent(ctx: Ctx, req: FastifyRequest): Promise<strin
   const db: any = ctx.db;
   const [cred] = await db.select().from(agentCredentials).where(eq(agentCredentials.tokenHash, hash));
   if (!cred || cred.revokedAt || (cred.expiresAt && new Date(cred.expiresAt) < new Date())) throw httpErr(401, "Invalid agent token");
+  const [agent] = await db.select().from(agents).where(eq(agents.id, cred.agentId));
+  if (!agent || agent.status === "disabled") throw httpErr(401, "Agent disabled");
   req.authAgentId = cred.agentId; return cred.agentId;
 }
 export function httpErr(status: number, message: string) { const e: any = new Error(message); e.statusCode = status; return e; }

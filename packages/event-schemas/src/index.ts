@@ -23,6 +23,7 @@ export const ServerToAgentFrame = z.discriminatedUnion("type", [
   z.object({ type: z.literal("task.dispatch"), runId: z.string().uuid(), taskId: z.string().uuid(), title: z.string(), description: z.string().nullish(), requestId: z.string() }),
   z.object({ type: z.literal("task.cancel"), runId: z.string().uuid(), requestId: z.string() }),
   z.object({ type: z.literal("approval.decision"), approvalId: z.string().uuid(), runId: z.string().uuid(), decision: z.enum(["approved", "rejected"]), reason: z.string().nullish() }),
+  z.object({ type: z.literal("run.accepted"), runId: z.string().uuid(), requiresApproval: z.boolean() }),
   z.object({ type: z.literal("ping") }),
   z.object({ type: z.literal("pong") }),
 ]);

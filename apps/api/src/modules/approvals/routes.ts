@@ -11,6 +11,7 @@ export async function registerApprovals(app: FastifyInstance, ctx: Ctx) {
   async function decide(req: any, decision: "approved" | "rejected") {
     const id = (req.params as any).id; const [ap] = await db.select().from(approvals).where(eq(approvals.id, id)); if (!ap) throw httpErr(404, "Approval not found");
     if (ap.status !== "pending") throw httpErr(409, "Approval already decided");
+    if (ap.runId) { const [r] = await db.select().from(agentRuns).where(eq(agentRuns.id, ap.runId)); if (r && r.status !== "pending_approval") throw httpErr(409, `Run is ${r.status}, not awaiting approval`); }
     const reason = (req.body as any)?.reason ?? null;
     await db.update(approvals).set({ status: decision, decidedBy: req.authUser!.id, decisionReason: reason, updatedAt: new Date() }).where(eq(approvals.id, id));
     if (ap.runId) {

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { projects, projectMembers } from "@ao/database";
 import { CreateProjectInput } from "@ao/contracts";
 import type { Ctx } from "../../lib/context.js";
@@ -25,5 +25,5 @@ export async function registerProjects(app: FastifyInstance, ctx: Ctx) {
   app.delete("/projects/:id", { preHandler: [...auth, requireRole("admin")] }, async (req) => { const { id } = req.params as any; await db.delete(projects).where(eq(projects.id, id)); await audit(ctx, { userId: req.authUser!.id }, "project.delete", "project", id); return { ok: true }; });
   app.get("/projects/:id/members", { preHandler: auth }, async (req) => { const { id } = req.params as any; await assertProjectAccess(ctx, req.authUser!, id); return db.select().from(projectMembers).where(eq(projectMembers.projectId, id)); });
   app.post("/projects/:id/members", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; const b = req.body as any; const [m] = await db.insert(projectMembers).values({ projectId: id, userId: b.userId, role: b.role ?? "operator" }).returning(); await audit(ctx, { userId: req.authUser!.id }, "project.member.add", "project", id, { userId: b.userId }); return m; });
-  app.delete("/projects/:id/members/:userId", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id, userId } = req.params as any; await db.delete(projectMembers).where(eq(projectMembers.userId, userId)); return { ok: true }; });
+  app.delete("/projects/:id/members/:userId", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id, userId } = req.params as any; await db.delete(projectMembers).where(and(eq(projectMembers.projectId, id), eq(projectMembers.userId, userId))); return { ok: true }; });
 }

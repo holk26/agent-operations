@@ -39,7 +39,7 @@ export async function registerWs(app: FastifyInstance, ctx: Ctx) {
       try {
         switch (frame.type) {
           case "heartbeat": await recordHeartbeat(ctx, agentId, frame.status, frame.currentRunId ?? null); break;
-          case "ack": await ackRun(ctx, agentId, frame.runId); break;
+          case "ack": { const r: any = await ackRun(ctx, agentId, frame.runId); socket.send(JSON.stringify({ type: "run.accepted", runId: frame.runId, requiresApproval: r.status === "pending_approval" })); break; }
           case "progress": await progressRun(ctx, agentId, frame.runId, frame.progress, frame.message, frame.tokenUsage ?? undefined); break;
           case "complete": await completeRun(ctx, agentId, frame.runId, frame.resultSummary, frame.tokenUsage ?? undefined); break;
           case "fail": await failRun(ctx, agentId, frame.runId, frame.error); break;

@@ -5,11 +5,35 @@ export const useAuth = create<{ user: User | null; token: string | null; set: (u
   set: (u, t) => { localStorage.setItem("ao-user", JSON.stringify(u)); localStorage.setItem("ao-token", t); set({ user: u, token: t }); },
   clear: () => { localStorage.removeItem("ao-user"); localStorage.removeItem("ao-token"); set({ user: null, token: null }); },
 }));
+let refreshInFlight: Promise<string | null> | null = null;
+async function tryRefresh(): Promise<string | null> {
+  if (!refreshInFlight) refreshInFlight = (async () => {
+    try {
+      const r = await fetch("/api/auth/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      if (!r.ok) return null;
+      const b = await r.json().catch(() => ({}));
+      if (!b.accessToken) return null;
+      useAuth.getState().set(b.user, b.accessToken);
+      return b.accessToken as string;
+    } catch { return null; } finally { refreshInFlight = null; }
+  })();
+  return refreshInFlight;
+}
+async function doFetch(path: string, init: RequestInit, token: string | null) {
+  return fetch(`/api${path}`, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
+}
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem("ao-token");
-  const res = await fetch(`/api${path}`, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
+  let token = localStorage.getItem("ao-token");
+  let res = await doFetch(path, init, token);
+  if (res.status === 401 && token && !path.startsWith("/auth/")) {
+    const current = localStorage.getItem("ao-token");
+    if (current && current !== token) { token = current; res = await doFetch(path, init, token); }
+    else { const fresh = await tryRefresh();
+    if (fresh) { token = fresh; res = await doFetch(path, init, token); }
+    else { localStorage.removeItem("ao-token"); localStorage.removeItem("ao-user"); location.reload(); return {} as T; }
+    }
+  }
   const body = await res.json().catch(() => ({}));
-  if (res.status === 401 && token) { localStorage.removeItem("ao-token"); localStorage.removeItem("ao-user"); location.reload(); return body as T; }
   if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   return body as T;
 }

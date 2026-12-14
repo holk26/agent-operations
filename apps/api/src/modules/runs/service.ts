@@ -29,7 +29,8 @@ export async function ackRun(ctx: Ctx, agentId: string, runId: string) {
   return { runId, status };
 }
 export async function progressRun(ctx: Ctx, agentId: string, runId: string, progress: number, message?: string, tokenUsage?: any) {
-  const db: any = ctx.db; const { task } = await loadRun(ctx, runId, agentId);
+  const db: any = ctx.db; const { run, task } = await loadRun(ctx, runId, agentId);
+  if (run.status === "pending_approval") throw httpErr(409, "Run is awaiting human approval");
   const patch: any = { status: "running", progress, updatedAt: new Date() };
   if (tokenUsage?.inputTokens != null) patch.inputTokens = tokenUsage.inputTokens;
   if (tokenUsage?.outputTokens != null) patch.outputTokens = tokenUsage.outputTokens;
@@ -42,6 +43,7 @@ export async function progressRun(ctx: Ctx, agentId: string, runId: string, prog
 export async function completeRun(ctx: Ctx, agentId: string, runId: string, resultSummary?: string, tokenUsage?: any, output?: unknown) {
   const db: any = ctx.db; const { run, task } = await loadRun(ctx, runId, agentId);
   if (["completed", "failed", "cancelled", "timed_out"].includes(run.status)) throw httpErr(409, "Run already terminal");
+  if (run.status === "pending_approval") throw httpErr(409, "Run is awaiting human approval");
   const patch: any = { status: "completed", progress: 100, resultSummary: resultSummary ?? run.resultSummary, finishedAt: new Date(), updatedAt: new Date() };
   if (tokenUsage?.inputTokens != null) patch.inputTokens = tokenUsage.inputTokens;
   if (tokenUsage?.outputTokens != null) patch.outputTokens = tokenUsage.outputTokens;

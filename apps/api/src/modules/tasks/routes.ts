@@ -3,7 +3,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { tasks, taskDependencies, taskComments, taskAttachments, agents, agentRuns, outboxEvents, notifications } from "@ao/database";
 import { CreateTaskInput, UpdateTaskInput, ProgressInput, CompleteInput, FailInput, assertTaskTransition, detectCycle } from "@ao/contracts";
 import type { Ctx } from "../../lib/context.js";
-import { emitEvent, audit, assertProjectAccess } from "../../lib/context.js";
+import { emitEvent, audit, assertProjectAccess, projectIdsForUser } from "../../lib/context.js";
 import { requireUser, requireRole, requireAgent, httpErr } from "../../lib/http.js";
 import { ackRun, progressRun, completeRun, failRun, blockedRun, approvalRequestedRun, cancelRunByUser } from "../runs/service.js";
 export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
@@ -18,6 +18,8 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
   app.get("/tasks", { preHandler: auth }, async (req) => {
     const q = req.query as any; let rows = await db.select().from(tasks).orderBy(desc(tasks.createdAt));
     rows = rows.filter((t: any) => !t.deletedAt);
+    const memberOf = await projectIdsForUser(ctx, req.authUser!.id, req.authUser!.role);
+    if (memberOf) rows = rows.filter((t: any) => memberOf.includes(t.projectId));
     if (q.projectId) { await assertProjectAccess(ctx, req.authUser!, q.projectId).catch(() => { rows = []; }); rows = rows.filter((t: any) => t.projectId === q.projectId); }
     if (q.status) rows = rows.filter((t: any) => t.status === q.status);
     if (q.assigneeAgentId) rows = rows.filter((t: any) => t.assigneeAgentId === q.assigneeAgentId);
@@ -45,12 +47,26 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
     if (b.userId) { const [u] = await db.update(tasks).set({ assigneeUserId: b.userId, assigneeAgentId: null, version: (t.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, id)).returning(); await emitEvent(ctx, { type: "task.assigned", projectId: t.projectId, actor: { kind: "user", id: req.authUser!.id }, payload: { taskId: id, userId: b.userId } }); return u; }
     throw httpErr(400, "agentId or userId required");
   });
-  app.post("/tasks/:id/cancel", { preHandler: auth }, async (req) => { const t = await getTask(ctx, (req.params as any).id); await db.update(tasks).set({ status: "cancelled", version: (t.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, t.id)); return { ok: true }; });
+  app.post("/tasks/:id/cancel", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
+    const t = await getTask(ctx, (req.params as any).id); await assertProjectAccess(ctx, req.authUser!, t.projectId);
+    const runs = await db.select().from(agentRuns).where(eq(agentRuns.taskId, t.id));
+    for (const r of runs) {
+      if (["queued", "dispatched", "acknowledged", "running", "blocked", "pending_approval"].includes(r.status)) {
+        await db.update(agentRuns).set({ status: "cancelled", finishedAt: new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, r.id));
+        const sock = ctx.agentSockets.get(r.agentId); if (sock && (sock as any).readyState === 1) sock.send(JSON.stringify({ type: "task.cancel", runId: r.id, requestId: crypto.randomUUID() }));
+      }
+    }
+    await db.update(tasks).set({ status: "cancelled", assigneeAgentId: null, version: (t.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, t.id));
+    await emitEvent(ctx, { type: "activity.created", projectId: t.projectId, actor: { kind: "user", id: req.authUser!.id }, payload: { taskId: t.id, message: "Task cancelled (active runs cancelled)" } });
+    return { ok: true };
+  });
   // Subtasks / dependencies / comments / attachments
   app.get("/tasks/:id/subtasks", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(tasks).where(eq(tasks.parentId, id)); });
   app.post("/tasks/:id/dependencies", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
     const { id } = req.params as any; const depId = (req.body as any).dependsOnTaskId ?? (req.body as any).dependencyId;
+    if (!depId) throw httpErr(400, "dependsOnTaskId required");
     if (id === depId) throw httpErr(400, "Task cannot depend on itself");
+    const [depTask] = await db.select().from(tasks).where(eq(tasks.id, depId)); if (!depTask || depTask.deletedAt) throw httpErr(404, "Dependency task not found");
     const all = await db.select().from(taskDependencies); const edges: [string, string][] = all.map((d: any) => [d.taskId, d.dependsOnTaskId]); edges.push([id, depId]);
     if (detectCycle(edges)) throw httpErr(400, "Dependency cycle detected");
     const [d] = await db.insert(taskDependencies).values({ taskId: id, dependsOnTaskId: depId }).returning(); return d;
@@ -83,6 +99,9 @@ async function assignToAgent(ctx: Ctx, userId: string, task: any, agentId: strin
   const active = await db.select().from(agentRuns).where(eq(agentRuns.agentId, agentId));
   const hasActive = active.some((r: any) => ["queued", "dispatched", "acknowledged", "running", "blocked", "pending_approval"].includes(r.status));
   if (hasActive && !agent.allowConcurrent) throw httpErr(409, "Agent already has an active run (enable allowConcurrent to override)");
+  if (["completed", "cancelled"].includes(task.status)) throw httpErr(409, `Task is ${task.status} and cannot be assigned`);
+  const activeForTask = await db.select().from(agentRuns).where(eq(agentRuns.taskId, task.id));
+  if (activeForTask.some((r: any) => ["queued", "dispatched", "acknowledged", "running", "blocked", "pending_approval"].includes(r.status))) throw httpErr(409, "Task already has an active run");
   // Dependency gate: all dependencies must be completed
   const deps = await db.select().from(taskDependencies).where(eq(taskDependencies.taskId, task.id));
   for (const d of deps) { const [dt] = await db.select().from(tasks).where(eq(tasks.id, d.dependsOnTaskId)); if (dt && dt.status !== "completed") throw httpErr(409, `Blocked by incomplete dependency ${d.dependsOnTaskId}`); }

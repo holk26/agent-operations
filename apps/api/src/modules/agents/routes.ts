@@ -13,10 +13,13 @@ export async function issueCredential(ctx: Ctx, agentId: string): Promise<string
 }
 export async function recordHeartbeat(ctx: Ctx, agentId: string, status?: string, currentRunId?: string | null) {
   const db: any = ctx.db; const now = new Date();
+  const [prev] = await db.select().from(agents).where(eq(agents.id, agentId));
+  if (!prev || prev.status === "disabled") return;
   const st = status === "working" ? "working" : status === "idle" ? "idle" : "online";
   await db.update(agents).set({ status: st, lastHeartbeatAt: now, updatedAt: now }).where(eq(agents.id, agentId));
   await db.insert(heartbeats).values({ agentId, status: st, currentRunId: currentRunId ?? null });
-  await emitEvent(ctx, { type: "agent.heartbeat", actor: { kind: "agent", id: agentId }, payload: { agentId, status: st, currentRunId: currentRunId ?? null } }).catch(() => {});
+  // Only broadcast on status change: a heartbeat every 15s must not flood the timeline.
+  if (prev.status !== st) await emitEvent(ctx, { type: "agent.status_changed", actor: { kind: "agent", id: agentId }, payload: { agentId, from: prev.status, status: st, currentRunId: currentRunId ?? null } }).catch(() => {});
 }
 export async function registerAgents(app: FastifyInstance, ctx: Ctx) {
   const db: any = ctx.db;

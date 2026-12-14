@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq, desc, gt } from "drizzle-orm";
 import { activityEvents, agents, tasks, agentRuns, notifications, auditLogs } from "@ao/database";
 import type { Ctx } from "../../lib/context.js";
-import { assertProjectAccess } from "../../lib/context.js";
+import { assertProjectAccess, projectIdsForUser } from "../../lib/context.js";
 import { requireUser, requireRole, httpErr } from "../../lib/http.js";
 export async function registerActivity(app: FastifyInstance, ctx: Ctx) {
   const db: any = ctx.db; const auth = [requireUser(ctx)];
@@ -13,6 +13,8 @@ export async function registerActivity(app: FastifyInstance, ctx: Ctx) {
     if (q.projectId) rows = rows.filter((r: any) => r.projectId === q.projectId);
     if (q.type) rows = rows.filter((r: any) => r.type === q.type);
     if (q.actorId) rows = rows.filter((r: any) => r.actorId === q.actorId);
+    const memberOf = await projectIdsForUser(ctx, req.authUser!.id, req.authUser!.role);
+    if (memberOf) rows = rows.filter((r: any) => !r.projectId || memberOf.includes(r.projectId));
     return rows.sort((a: any, b: any) => Number(a.seq) - Number(b.seq)).slice(0, limit).map((r: any) => ({ id: r.id, seq: Number(r.seq), type: r.type, version: r.version, occurredAt: new Date(r.occurredAt).toISOString(), projectId: r.projectId, actor: { kind: r.actorKind, id: r.actorId }, payload: r.payload }));
   };
   app.get("/events", { preHandler: auth }, listEvents);

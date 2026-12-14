@@ -18,9 +18,10 @@ import { relayOutboxOnce, makeQueue, startQueueWorker, sweepTimeoutsAndOffline }
 import Redis from "ioredis";
 export async function buildApp(opts: { env?: Partial<Env> & Record<string, unknown>; dbh?: DbHandle; migrate?: boolean; embedWorker?: boolean } = {}) {
   const env: Env = { ...loadEnv(), ...(opts.env as any) };
+  if (!env.REDIS_URL?.trim()) env.REDIS_URL = undefined;
   const dbh = opts.dbh ?? (await createDb(env.DATABASE_URL));
   if (opts.migrate !== false) await runMigrations(dbh);
-  const app = Fastify({ logger: env.LOG_LEVEL !== "silent" && env.NODE_ENV !== "test" ? { level: env.LOG_LEVEL } : false });
+  const app = Fastify({ logger: env.LOG_LEVEL !== "silent" && env.NODE_ENV !== "test" ? { level: env.LOG_LEVEL, redact: { paths: ["req.headers.authorization", "req.url", "res.headers[\"set-cookie\"]"], censor: "[Redacted]" } } : false });
   app.decorate("ctx", undefined as any);
   await app.register(cookie);
   await app.register(cors, { origin: env.CORS_ORIGIN.split(","), credentials: true });
