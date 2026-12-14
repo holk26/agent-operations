@@ -1,0 +1,1 @@
+{"$schema":"https://turbo.build/schema.json","tasks":{"build":{"dependsOn":["^build"],"outputs":["dist/**","dist-frontend/**"]},"typecheck":{"dependsOn":["^build"]},"lint":{},"test":{"dependsOn":["^build"]}}}

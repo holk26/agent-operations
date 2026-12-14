@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+*.log
+coverage/
+test-results/
+.playwright/
+node_modules/
+dist/
+.env
+*.local
+test-results/
+playwright-report/
+.turbo/

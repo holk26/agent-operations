@@ -1,0 +1,19 @@
+{
+ "name": "@ao/example-agent",
+ "version": "0.1.0",
+ "type": "module",
+ "private": true,
+ "scripts": {
+  "start": "tsx src/index.ts",
+  "typecheck": "tsc --noEmit",
+  "test": "vitest run --passWithNoTests"
+ },
+ "dependencies": {
+  "@ao/sdk": "workspace:*"
+ },
+ "devDependencies": {
+  "tsx": "^4.19.2",
+  "typescript": "^5.8.3",
+  "@types/node": "^22.0.0"
+ }
+}

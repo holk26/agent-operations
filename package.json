@@ -1,0 +1,30 @@
+{
+  "name": "agent-operations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "dev": "pnpm --filter @ao/api dev",
+    "dev:web": "pnpm --filter @ao/web dev",
+    "db:generate": "pnpm --filter @ao/database generate",
+    "db:migrate": "pnpm --filter @ao/database migrate",
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.0",
+    "@playwright/test": "^1.50.0"
+  }
+}

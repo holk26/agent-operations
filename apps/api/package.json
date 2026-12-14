@@ -1,0 +1,44 @@
+{
+ "name": "@ao/api",
+ "version": "0.1.0",
+ "type": "module",
+ "main": "./src/index.ts",
+ "scripts": {
+  "dev": "tsx watch src/index.ts",
+  "start": "tsx src/index.ts",
+  "build": "tsc -p tsconfig.json",
+  "typecheck": "tsc --noEmit",
+  "lint": "tsc --noEmit",
+  "test": "vitest run --passWithNoTests"
+ },
+ "dependencies": {
+  "@ao/agent-adapters": "workspace:*",
+  "@ao/config": "workspace:*",
+  "@ao/contracts": "workspace:*",
+  "@ao/database": "workspace:*",
+  "@ao/event-schemas": "workspace:*",
+  "@fastify/cookie": "^11.0.2",
+  "@fastify/cors": "^11.0.0",
+  "@fastify/rate-limit": "^10.2.1",
+  "@fastify/websocket": "^11.0.1",
+  "bullmq": "^5.34.0",
+  "drizzle-orm": "^0.44.0",
+  "fastify": "^5.2.1",
+  "ioredis": "^5.4.2",
+  "pino": "^9.6.0",
+  "ws": "^8.18.0",
+  "zod": "^3.24.1",
+  "@opentelemetry/api": "^1.9.0",
+  "@opentelemetry/auto-instrumentations-node": "^0.56.0",
+  "@opentelemetry/sdk-node": "^0.57.0",
+  "@opentelemetry/exporter-trace-otlp-http": "^0.57.0"
+ },
+ "devDependencies": {
+  "@types/node": "^22.0.0",
+  "@types/ws": "^8.5.13",
+  "tsx": "^4.19.2",
+  "typescript": "^5.8.3",
+  "vitest": "^3.1.0",
+  "@ao/sdk": "workspace:*"
+ }
+}

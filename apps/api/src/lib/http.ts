@@ -1,0 +1,30 @@
+import type { FastifyRequest, FastifyReply } from "fastify";
+import { verifyJwt, hashToken } from "./security.js";
+import type { Ctx } from "./context.js";
+import { eq } from "drizzle-orm";
+import { agentCredentials } from "@ao/database";
+export interface AuthUser { id: string; email: string; role: string; name: string; }
+declare module "fastify" { interface FastifyRequest { authUser?: AuthUser; authAgentId?: string; } }
+export function requireUser(ctx: Ctx) {
+  return async (req: FastifyRequest, _reply: FastifyReply) => {
+    const h = req.headers.authorization ?? "";
+    if (!h.startsWith("Bearer ")) throw httpErr(401, "Missing bearer token");
+    const p: any = verifyJwt(h.slice(7), ctx.env.JWT_SECRET);
+    req.authUser = { id: p.sub, email: p.email, role: p.role, name: p.name };
+  };
+}
+export function requireRole(...roles: string[]) {
+  return async (req: FastifyRequest) => { const r = req.authUser?.role; if (!r || !roles.includes(r)) throw httpErr(403, "Insufficient role"); };
+}
+export async function requireAgent(ctx: Ctx, req: FastifyRequest): Promise<string> {
+  const h = req.headers.authorization ?? (req.headers as any)["x-agent-token"] ?? "";
+  const token = h.startsWith("Bearer ") ? h.slice(7) : h;
+  if (!token) throw httpErr(401, "Missing agent token");
+  const hash = hashToken(token, ctx.env.AGENT_TOKEN_PEPPER);
+  const db: any = ctx.db;
+  const [cred] = await db.select().from(agentCredentials).where(eq(agentCredentials.tokenHash, hash));
+  if (!cred || cred.revokedAt || (cred.expiresAt && new Date(cred.expiresAt) < new Date())) throw httpErr(401, "Invalid agent token");
+  req.authAgentId = cred.agentId; return cred.agentId;
+}
+export function httpErr(status: number, message: string) { const e: any = new Error(message); e.statusCode = status; return e; }
+export function bearer(req: FastifyRequest): string { const h = req.headers.authorization ?? ""; return h.startsWith("Bearer ") ? h.slice(7) : ""; }
