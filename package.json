@@ -15,12 +15,14 @@
     "test": "turbo test",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "dev": "pnpm --filter @ao/api dev",
+    "dev": "node scripts/dev.mjs",
     "dev:web": "pnpm --filter @ao/web dev",
     "db:generate": "pnpm --filter @ao/database generate",
     "db:migrate": "pnpm --filter @ao/database migrate",
     "check": "pnpm typecheck && pnpm test && pnpm build",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "setup": "node scripts/setup.mjs",
+    "dev:api": "pnpm --filter @ao/api dev"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

@@ -9,6 +9,7 @@ const MIGRATIONS_SQL = `CREATE EXTENSION IF NOT EXISTS pgcrypto;` + "\n" + "__MI
 export async function createDb(url: string): Promise<DbHandle> {
   if (url.startsWith("pglite://")) {
     const dataDir = url.replace("pglite://", "");
+    if (dataDir && dataDir !== "memory") { const { mkdirSync } = await import("node:fs"); mkdirSync(dataDir, { recursive: true }); }
     const client = dataDir && dataDir !== "memory" ? new PGlite(dataDir) : new PGlite();
     await client.waitReady;
     const db = pgliteDrizzle(client, { schema });

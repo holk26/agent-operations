@@ -1,0 +1,13 @@
+{
+  "//": "Copy to your project's .mcp.json (Claude Code) or merge into your MCP client config. Replace the token: a login JWT gives operator tools; an agent token gives agent reporting tools. / Copia este fichero como .mcp.json de tu proyecto y sustituye el token.",
+  "mcpServers": {
+    "agent-operations": {
+      "command": "./node_modules/.bin/tsx",
+      "args": ["packages/mcp-server/src/index.ts"],
+      "env": {
+        "PLATFORM_URL": "http://localhost:3000",
+        "AGENT_OPERATIONS_TOKEN": "paste-your-user-jwt-or-agent-token-here"
+      }
+    }
+  }
+}

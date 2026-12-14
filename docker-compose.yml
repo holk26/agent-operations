@@ -15,8 +15,8 @@ services:
     environment:
       DATABASE_URL: postgres://ao:ao@postgres:5432/agent_ops
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:?set a long random JWT_SECRET}
-      AGENT_TOKEN_PEPPER: ${AGENT_TOKEN_PEPPER:?set a long random AGENT_TOKEN_PEPPER}
+      JWT_SECRET: ${JWT_SECRET:-dev-change-me-long-random-secret-123456}
+      AGENT_TOKEN_PEPPER: ${AGENT_TOKEN_PEPPER:-dev-change-me-pepper-123456}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       EMBED_WORKER: "0"
     depends_on: { postgres: { condition: service_healthy } }
@@ -27,6 +27,17 @@ services:
       DATABASE_URL: postgres://ao:ao@postgres:5432/agent_ops
       REDIS_URL: redis://redis:6379
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+  mcp:
+    profiles: ["mcp"]
+    build: { context: ., dockerfile: packages/mcp-server/Dockerfile }
+    environment:
+      PLATFORM_URL: http://api:3000
+      AGENT_OPERATIONS_TOKEN: ${AGENT_OPERATIONS_TOKEN:-}
+      MCP_TRANSPORT: http
+      MCP_PORT: "3100"
+      MCP_HTTP_TOKEN: ${MCP_HTTP_TOKEN:-}
+    ports: ["3100:3100"]
+    depends_on: [api]
   web:
     build: { context: ., dockerfile: apps/web/Dockerfile }
     ports: ["5173:80"]

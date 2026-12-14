@@ -17,6 +17,9 @@ export const EnvSchema = z.object({
 });
 export type Env = z.infer<typeof EnvSchema>;
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  // Load a local .env file (if present) so `pnpm dev` and friends honor it
+  // without extra tooling. Real environment variables always win.
+  if (source === process.env) { try { process.loadEnvFile(); } catch { /* no .env file: defaults apply */ } }
   const parsed = EnvSchema.safeParse(source);
   if (!parsed.success) throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   return parsed.data;

@@ -16,37 +16,39 @@ Self-hosted, open-source **control plane for autonomous AI agents**: register ag
 ## Documentation / Documentación
 
 - **Usage guide:** [English](docs/usage.en.md) · [Español](docs/uso.es.md) — running the platform, connecting remote agents (any PC/VPS, outbound only), tasks, approvals, monitoring, troubleshooting.
-- [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
+- [MCP server (EN/ES)](docs/mcp.md) · [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
 
-## Quick start (Docker)
+## Quick start — zero config / arranque sin configurar nada
+
+**Docker (one command / un solo comando):**
 
 ```bash
-cp .env.example .env   # set JWT_SECRET and AGENT_TOKEN_PEPPER
-docker compose up --build
+docker compose up --build        # nothing to configure; dev secrets are pre-set
 # web: http://localhost:5173  ·  api: http://localhost:3000/health
 ```
 
-Register the first account (it becomes `admin`), create a project, register an agent (token shown once), then:
+**Local (no Docker, no database server needed / sin servidor de BD):**
+
+```bash
+pnpm setup   # creates .env with random secrets, installs deps, prepares the embedded DB
+pnpm dev     # API (:3000) + dashboard (:5173) together — Ctrl-C stops both
+```
+
+Then, in both cases: register the first account (it becomes `admin`), create a project,
+register an agent (token shown once), and run an agent anywhere:
 
 ```bash
 CONTROL_PLANE_URL=http://localhost:3000 AGENT_TOKEN=<agent-token> pnpm --filter @ao/example-agent start
 ```
 
-Assign a task from the dashboard and watch it execute live.
+Assign a task from the dashboard and watch it execute live. Using Claude Code or another MCP
+client? Copy [`.mcp.json.example`](.mcp.json.example) to your project and paste a token — see
+[docs/mcp.md](docs/mcp.md).
 
-## Local development (no Docker)
-
-Requires Node ≥ 20, pnpm, PostgreSQL and Redis.
-
-```bash
-pnpm install
-cp .env.example .env            # point DATABASE_URL / REDIS_URL at your services
-pnpm db:migrate                 # applies packages/database/migrations/*.sql
-pnpm dev                        # api on :3000 (embedded worker by default)
-pnpm dev:web                    # web on :5173 (proxies /api and /ws)
-```
-
-> Restricted environments without a native PostgreSQL (e.g. proot) can use `DATABASE_URL=pglite://memory` — the same Drizzle schema/migrations run on embedded WASM PostgreSQL. Production should use real PostgreSQL.
+> Production tip: set your own `JWT_SECRET` / `AGENT_TOKEN_PEPPER` in `.env` (Docker) or via
+> `pnpm setup` (local, auto-generated), and use real PostgreSQL + Redis via `DATABASE_URL` /
+> `REDIS_URL` when you scale beyond a single machine. The local default uses embedded
+> PostgreSQL (PGlite) with the identical schema/migrations — no separate services required.
 
 ## Architecture
 

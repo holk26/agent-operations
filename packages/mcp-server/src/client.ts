@@ -1,0 +1,46 @@
+/** Minimal REST client for the Agent Operations platform (used by the MCP tools). */
+export class PlatformClient {
+  constructor(private opts: { baseUrl: string; token: string; fetchImpl?: typeof fetch }) {}
+  private async request(path: string, init: RequestInit = {}): Promise<any> {
+    const f = this.opts.fetchImpl ?? fetch;
+    const res = await f(`${this.opts.baseUrl}${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${this.opts.token}`, ...(init.headers ?? {}) } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status} on ${path}`);
+    return body;
+  }
+  private get(path: string) { return this.request(path); }
+  private post(path: string, body: unknown = {}) { return this.request(path, { method: "POST", body: JSON.stringify(body) }); }
+  private patch(path: string, body: unknown) { return this.request(path, { method: "PATCH", body: JSON.stringify(body) }); }
+
+  // operator (user token)
+  listAgents() { return this.get("/agents"); }
+  listProjects() { return this.get("/projects"); }
+  listTasks(q: { status?: string; projectId?: string; assigneeAgentId?: string; mine?: boolean } = {}) {
+    const sp = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v !== undefined) sp.set(k, String(v));
+    return this.get(`/tasks${sp.toString() ? `?${sp}` : ""}`);
+  }
+  getTask(id: string) { return this.get(`/tasks/${id}`); }
+  createTask(input: Record<string, unknown>) { return this.post("/tasks", input); }
+  updateTaskStatus(id: string, status: string) { return this.patch(`/tasks/${id}`, { status }); }
+  assignTask(id: string, agentId: string) { return this.post(`/tasks/${id}/assign`, { agentId }); }
+  listRuns(q: { status?: string; taskId?: string; agentId?: string } = {}) {
+    const sp = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v !== undefined) sp.set(k, String(v));
+    return this.get(`/runs${sp.toString() ? `?${sp}` : ""}`);
+  }
+  getRun(id: string) { return this.get(`/runs/${id}`); }
+  cancelRun(id: string) { return this.post(`/runs/${id}/cancel`, {}); }
+  recentActivity(q: { after?: number; type?: string; limit?: number } = {}) {
+    const sp = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v !== undefined) sp.set(k, String(v));
+    return this.get(`/events${sp.toString() ? `?${sp}` : ""}`);
+  }
+
+  // agent (agent token)
+  heartbeat(input: { status?: string; currentRunId?: string } = {}) { return this.post("/agent/heartbeat", input); }
+  listMyRuns(status?: string) { return this.get(`/agent/runs${status ? `?status=${status}` : ""}`); }
+  getMyRun(id: string) { return this.get(`/agent/runs/${id}`); }
+  reportProgress(runId: string, input: { progress: number; message?: string }) { return this.post(`/agent/runs/${runId}/progress`, input); }
+  completeRun(runId: string, resultSummary: string) { return this.post(`/agent/runs/${runId}/complete`, { resultSummary }); }
+  failRun(runId: string, error: string) { return this.post(`/agent/runs/${runId}/fail`, { error }); }
+  blockRun(runId: string, reason: string) { return this.post(`/agent/runs/${runId}/blocked`, { reason }); }
+  requestApproval(runId: string, action: string, detail?: string) { return this.post(`/agent/runs/${runId}/approval-requested`, { action, detail }); }
+}
