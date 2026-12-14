@@ -11,6 +11,8 @@ export const EnvSchema = z.object({
   LOG_LEVEL: z.string().default("info"),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional(),
   EMBED_WORKER: z.enum(["0", "1"]).default("1"),
+  // Set to "true" only behind a trusted reverse proxy (correct client IPs for rate limiting)
+  TRUST_PROXY: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // heartbeats older than this (seconds) => offline
   AGENT_OFFLINE_AFTER_SEC: z.coerce.number().int().positive().default(45),
   RUN_TIMEOUT_SEC: z.coerce.number().int().positive().default(1800),

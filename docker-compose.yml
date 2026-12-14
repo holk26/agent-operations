@@ -1,32 +1,55 @@
+# Agent Operations — production-oriented compose stack.
+# Only the web receiver is published (bound to loopback): put Caddy/nginx
+# with TLS on the host in front of it (see docs/deployment.md and
+# deploy/Caddyfile.example). Postgres, Redis and the API stay on the
+# internal Docker network only.
 services:
   postgres:
     image: postgres:16-alpine
-    environment: { POSTGRES_USER: ao, POSTGRES_PASSWORD: ao, POSTGRES_DB: agent_ops }
+    environment:
+      POSTGRES_USER: ao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ao}   # CHANGE for public deployments
+      POSTGRES_DB: agent_ops
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U ao"], interval: 5s, timeout: 3s, retries: 10 }
-    ports: ["5432:5432"]
+    restart: unless-stopped
+    # No host ports: reachable only from api/worker on the compose network.
+
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes: ["redisdata:/data"]
-    ports: ["6379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10 }
+    restart: unless-stopped
+
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
-      DATABASE_URL: postgres://ao:ao@postgres:5432/agent_ops
+      NODE_ENV: production
+      DATABASE_URL: postgres://ao:${POSTGRES_PASSWORD:-ao}@postgres:5432/agent_ops
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-dev-change-me-long-random-secret-123456}
-      AGENT_TOKEN_PEPPER: ${AGENT_TOKEN_PEPPER:-dev-change-me-pepper-123456}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      JWT_SECRET: ${JWT_SECRET:-dev-change-me-long-random-secret-123456}       # CHANGE
+      AGENT_TOKEN_PEPPER: ${AGENT_TOKEN_PEPPER:-dev-change-me-pepper-123456}   # CHANGE
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}                       # set to your https://domain
+      TRUST_PROXY: "true"   # behind the web nginx / your TLS reverse proxy
       EMBED_WORKER: "0"
-    depends_on: { postgres: { condition: service_healthy } }
-    ports: ["3000:3000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+    # No host ports: the web container proxies /api and /agent/ws to api:3000.
+
   worker:
     build: { context: ., dockerfile: apps/worker/Dockerfile }
     environment:
-      DATABASE_URL: postgres://ao:ao@postgres:5432/agent_ops
+      NODE_ENV: production
+      DATABASE_URL: postgres://ao:${POSTGRES_PASSWORD:-ao}@postgres:5432/agent_ops
       REDIS_URL: redis://redis:6379
-    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
   mcp:
     profiles: ["mcp"]
     build: { context: ., dockerfile: packages/mcp-server/Dockerfile }
@@ -35,11 +58,15 @@ services:
       AGENT_OPERATIONS_TOKEN: ${AGENT_OPERATIONS_TOKEN:-}
       MCP_TRANSPORT: http
       MCP_PORT: "3100"
-      MCP_HTTP_TOKEN: ${MCP_HTTP_TOKEN:-}
-    ports: ["3100:3100"]
+      MCP_HTTP_TOKEN: ${MCP_HTTP_TOKEN:-}   # SET THIS if you publish it (see docs/mcp.md)
+    ports: ["127.0.0.1:3100:3100"]          # loopback only; expose via your TLS proxy
     depends_on: [api]
+    restart: unless-stopped
+
   web:
     build: { context: ., dockerfile: apps/web/Dockerfile }
-    ports: ["5173:80"]
+    ports: ["127.0.0.1:5173:80"]            # loopback only; TLS termination on the host
     depends_on: [api]
+    restart: unless-stopped
+
 volumes: { pgdata: {}, redisdata: {} }

@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
+import helmet from "@fastify/helmet";
 import websocket from "@fastify/websocket";
 import cookie from "@fastify/cookie";
 import { EventEmitter } from "node:events";
@@ -21,8 +22,9 @@ export async function buildApp(opts: { env?: Partial<Env> & Record<string, unkno
   if (!env.REDIS_URL?.trim()) env.REDIS_URL = undefined;
   const dbh = opts.dbh ?? (await createDb(env.DATABASE_URL));
   if (opts.migrate !== false) await runMigrations(dbh);
-  const app = Fastify({ logger: env.LOG_LEVEL !== "silent" && env.NODE_ENV !== "test" ? { level: env.LOG_LEVEL, redact: { paths: ["req.headers.authorization", "req.url", "res.headers[\"set-cookie\"]"], censor: "[Redacted]" } } : false });
+  const app = Fastify({ trustProxy: env.TRUST_PROXY, logger: env.LOG_LEVEL !== "silent" && env.NODE_ENV !== "test" ? { level: env.LOG_LEVEL, redact: { paths: ["req.headers.authorization", "req.url", "res.headers[\"set-cookie\"]"], censor: "[Redacted]" } } : false });
   app.decorate("ctx", undefined as any);
+  await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cookie);
   await app.register(cors, { origin: env.CORS_ORIGIN.split(","), credentials: true });
   await app.register(rateLimit, { global: true, max: 300, timeWindow: "1 minute" });

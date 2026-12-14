@@ -107,6 +107,10 @@ describe("agent operations platform", () => {
     ws.close();
   }, 30000);
 
+  it("agent registration rejects SSRF webhook targets", async () => {
+    expect((await req("POST", "/agents", { name: "ssrf", webhookUrl: "http://169.254.169.254/latest/meta-data" })).status).toBe(400);
+    expect((await req("POST", "/agents", { name: "ssrf2", webhookUrl: "http://localhost:9000/hook" })).status).toBe(400);
+  });
   it("disabled agent credentials are rejected everywhere", async () => {
     const a = (await req("POST", "/agents", { name: "to-disable" })).body;
     expect((await req("DELETE", `/agents/${a.id}`)).status).toBe(200);

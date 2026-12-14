@@ -6,3 +6,6 @@ RUN pnpm install --frozen-lockfile || pnpm install
 RUN pnpm --filter @ao/api build || true
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@ao/api", "start"]
+
+RUN chown -R node:node /repo
+USER node

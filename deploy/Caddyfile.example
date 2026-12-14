@@ -1,0 +1,19 @@
+# Example Caddyfile — TLS termination on the VPS host.
+# Copy to /etc/caddy/Caddyfile, replace the domain, then: systemctl reload caddy
+# Requires: DNS A/AAAA for the domain pointing at this VPS, ports 80+443 open.
+#
+# Only the web container is reached (bound to 127.0.0.1:5173 by compose);
+# it proxies /api and the WebSockets to the API internally.
+
+agentops.example.com {
+	reverse_proxy 127.0.0.1:5173
+	encode gzip
+	log {
+		output file /var/log/caddy/agentops.log
+	}
+}
+
+# Optional: expose the MCP HTTP endpoint on its own subdomain.
+# mcp.agentops.example.com {
+# 	reverse_proxy 127.0.0.1:3100
+# }

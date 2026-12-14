@@ -5,3 +5,6 @@ COPY . .
 RUN pnpm install --frozen-lockfile || pnpm install
 EXPOSE 3100
 CMD ["pnpm", "--filter", "@ao/mcp-server", "start"]
+
+RUN chown -R node:node /repo
+USER node

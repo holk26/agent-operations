@@ -23,10 +23,21 @@ export const CreateTaskInput = z.object({
 });
 export const UpdateTaskInput = CreateTaskInput.partial().extend({ projectId: Id.optional(), version: z.number().int().positive().optional() });
 export const CreateProjectInput = z.object({ name: z.string().min(1).max(200), description: z.string().max(5000).nullish(), key: z.string().max(32).regex(/^[a-z0-9-]+$/).optional() });
+/** Block obvious SSRF targets for agent webhook URLs (loopback/private/link-local). */
+export function isBlockedWebhookHost(rawUrl: string): boolean {
+  let u: URL; try { u = new URL(rawUrl); } catch { return true; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return true;
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h === "metadata.google.internal") return true;
+  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) { const a = Number(m[1]), b = Number(m[2]); return a === 0 || a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); }
+  if (h.includes(":")) return h === "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd");
+  return false;
+}
 export const RegisterAgentInput = z.object({
   name: z.string().min(1).max(200), description: z.string().max(5000).nullish(), runtimeType: RuntimeType.default("generic"),
   host: z.string().max(500).nullish(), environment: z.string().max(100).nullish(), version: z.string().max(64).nullish(),
-  capabilities: z.array(z.string().min(1).max(100)).max(64).default([]), allowConcurrent: z.boolean().default(false), webhookUrl: z.string().url().nullish(),
+  capabilities: z.array(z.string().min(1).max(100)).max(64).default([]), allowConcurrent: z.boolean().default(false), webhookUrl: z.string().url().refine((v) => !isBlockedWebhookHost(v), "webhookUrl must be a public http(s) URL (private/loopback hosts are blocked to prevent SSRF)").nullish(),
 });
 export const RegisterInput = z.object({ email: z.string().email(), password: z.string().min(8).max(200), name: z.string().min(1).max(200) });
 export const LoginInput = z.object({ email: z.string().email(), password: z.string().min(1) });

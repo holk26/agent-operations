@@ -4,3 +4,6 @@ WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile || pnpm install
 CMD ["pnpm", "--filter", "@ao/worker", "start"]
+
+RUN chown -R node:node /repo
+USER node

@@ -16,7 +16,7 @@ Self-hosted, open-source **control plane for autonomous AI agents**: register ag
 ## Documentation / Documentación
 
 - **Usage guide:** [English](docs/usage.en.md) · [Español](docs/uso.es.md) — running the platform, connecting remote agents (any PC/VPS, outbound only), tasks, approvals, monitoring, troubleshooting.
-- [MCP server (EN/ES)](docs/mcp.md) · [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
+- [Deployment on a VPS (EN/ES)](docs/deployment.md) · [MCP server (EN/ES)](docs/mcp.md) · [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
 
 ## Quick start — zero config / arranque sin configurar nada
 
