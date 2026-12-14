@@ -22,15 +22,15 @@
   "@fastify/rate-limit": "^10.2.1",
   "@fastify/websocket": "^11.0.1",
   "bullmq": "^5.34.0",
-  "drizzle-orm": "^0.44.0",
+  "drizzle-orm": "^0.45.2",
   "fastify": "^5.2.1",
   "ioredis": "^5.4.2",
   "pino": "^9.6.0",
   "ws": "^8.18.0",
-  "zod": "^3.24.1",
+  "zod": "^4.6.6",
   "@opentelemetry/api": "^1.9.0",
-  "@opentelemetry/auto-instrumentations-node": "^0.56.0",
-  "@opentelemetry/sdk-node": "^0.57.0",
+  "@opentelemetry/auto-instrumentations-node": "^0.75.0",
+  "@opentelemetry/sdk-node": "^0.217.0",
   "@opentelemetry/exporter-trace-otlp-http": "^0.57.0"
  },
  "devDependencies": {
@@ -38,7 +38,7 @@
   "@types/ws": "^8.5.13",
   "tsx": "^4.19.2",
   "typescript": "^5.8.3",
-  "vitest": "^3.1.0",
+  "vitest": "^4.1.11",
   "@ao/sdk": "workspace:*"
  }
 }
