@@ -17,11 +17,24 @@ test("register, create project, register agent, create task", async ({ page }) =
   await page.getByLabel("Agent name").fill("e2e-agent");
   await page.getByRole("button", { name: "Register", exact: true }).click();
   await expect(page.getByText(/Agent token \(shown once\)/)).toBeVisible();
+  // Disable the agent from the UI (admins only), then re-enable it
+  page.on("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: /Disable agent/ }).click();
+  await expect(page.getByText("disabled").first()).toBeVisible();
+  await page.getByRole("button", { name: /Enable agent/ }).click();
+  await expect(page.getByText("disabled")).toHaveCount(0);
   // Tasks
   await page.getByRole("link", { name: "Tasks" }).click();
   await page.getByLabel("Task title").fill("Ship it");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByText("Ship it")).toBeVisible();
+  // MCP configuration panel generates a ready-to-copy config
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByText("Connect via MCP")).toBeVisible();
+  await page.getByLabel("Access token").fill("mcp-ui-test-token");
+  await expect(page.getByText(/"agent-operations"/).first()).toBeVisible();
+  await expect(page.getByText(/"command": ".\/node_modules\/.bin\/tsx"/).first()).toBeVisible();
+  await expect(page.getByText(/Detected mode:/)).toBeVisible();
 });
 
 test("expired access token is silently refreshed via cookie", async ({ page }) => {

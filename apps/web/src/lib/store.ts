@@ -20,7 +20,10 @@ async function tryRefresh(): Promise<string | null> {
   return refreshInFlight;
 }
 async function doFetch(path: string, init: RequestInit, token: string | null) {
-  return fetch(`/api${path}`, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
+  // Only declare a JSON body when there is one — Fastify rejects
+  // content-type: application/json with an empty body (e.g. DELETE).
+  const headers: Record<string, string> = { ...(init.body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...((init.headers ?? {}) as Record<string, string>) };
+  return fetch(`/api${path}`, { ...init, headers });
 }
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   let token = localStorage.getItem("ao-token");
@@ -39,3 +42,4 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
 }
 export const post = (p: string, b?: unknown) => api(p, { method: "POST", body: JSON.stringify(b ?? {}) });
 export const patch = (p: string, b?: unknown) => api(p, { method: "PATCH", body: JSON.stringify(b ?? {}) });
+export const del = (p: string) => api(p, { method: "DELETE" });

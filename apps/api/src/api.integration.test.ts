@@ -112,6 +112,9 @@ describe("agent operations platform", () => {
     expect((await req("DELETE", `/agents/${a.id}`)).status).toBe(200);
     const res = await app.inject({ method: "POST", url: "/agent/heartbeat", headers: { authorization: `Bearer ${a.token}`, "content-type": "application/json" }, payload: "{}" });
     expect(res.statusCode).toBe(401);
+    expect((await req("POST", `/agents/${a.id}/enable`, {})).status).toBe(200);
+    const res2 = await app.inject({ method: "POST", url: "/agent/heartbeat", headers: { authorization: `Bearer ${a.token}`, "content-type": "application/json" }, payload: "{}" });
+    expect(res2.statusCode).toBe(200);
   });
   it("heartbeat broadcasts status_changed only on change (no timeline spam)", async () => {
     const a = (await req("POST", "/agents", { name: "hb-agent" })).body;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Avatar, Badge, Button, Card, EmptyState, Progress, Skeleton, shortId, statusTone, timeAgo } from "@ao/ui";
-import { api, post, patch } from "./lib/store";
+import { api, post, patch, del, useAuth } from "./lib/store";
 import { Icon } from "./components/icons";
 
 function Loading({ rows = 3 }: { rows?: number }) { return <div className="space-y-3">{Array.from({ length: rows }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>; }
@@ -52,6 +52,9 @@ export function Agents() {
   const [form, setForm] = useState({ name: "", runtimeType: "generic", capabilities: "code" }); const [token, setToken] = useState("");
   const create = useMutation({ mutationFn: () => post("/agents", { name: form.name, runtimeType: form.runtimeType, capabilities: form.capabilities.split(",").map((s) => s.trim()).filter(Boolean) }), onSuccess: (r: any) => { setToken(r.token); setForm({ ...form, name: "" }); qc.invalidateQueries({ queryKey: ["agents"] }); } });
   const rotate = useMutation({ mutationFn: (id: string) => post(`/agents/${id}/credentials/rotate`), onSuccess: (r: any) => setToken(r.token) });
+  const { user } = useAuth(); const isAdmin = user?.role === "admin";
+  const doDisable = useMutation({ mutationFn: (id: string) => del(`/agents/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }) });
+  const doEnable = useMutation({ mutationFn: (id: string) => post(`/agents/${id}/enable`, {}), onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }) });
   return <div className="space-y-4">
     <Card title="Register agent" action={false as never}><form className="grid gap-3 sm:grid-cols-[1fr_12rem_1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
       <label>Name<input className="mt-1.5" required placeholder="worker-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Agent name" /></label>
@@ -72,7 +75,12 @@ export function Agents() {
         <div className="flex flex-wrap gap-1">{(a.capabilities ?? []).length ? a.capabilities.map((c: string) => <Badge key={c} tone="blue">{c}</Badge>) : <span className="text-xs text-zinc-600">No declared capabilities</span>}</div>
         {a.currentRun ? <div><div className="mb-1 flex justify-between text-xs"><span className="text-zinc-400">Current run · {a.currentRun.status}</span><span className="tnum text-zinc-300">{a.currentRun.progress}%</span></div><Progress value={a.currentRun.progress} /></div>
           : <p className="text-xs text-zinc-600">Idle — no active run</p>}
-        <div className="flex gap-2 pt-1"><Button size="sm" variant="outline" onClick={() => rotate.mutate(a.id)}>Rotate credential</Button></div>
+        <div className="flex flex-wrap gap-2 pt-1"><Button size="sm" variant="outline" onClick={() => rotate.mutate(a.id)}>Rotate credential</Button>
+        {isAdmin && (a.status !== "disabled"
+          ? <Button size="sm" variant="danger" disabled={doDisable.isPending} onClick={() => { if (window.confirm(`Disable agent "${a.name}"? Its token stops working immediately. Execution history is kept.`)) doDisable.mutate(a.id); }} aria-label={`Disable agent ${a.name}`}>Disable</Button>
+          : <Button size="sm" variant="outline" disabled={doEnable.isPending} onClick={() => doEnable.mutate(a.id)} aria-label={`Enable agent ${a.name}`}>Enable</Button>)}
+        </div>
+        {(doDisable.error || doEnable.error) && <p className="text-xs text-red-300">{((doDisable.error ?? doEnable.error) as Error).message}</p>}
       </div></Card>)}</div>}
   </div>;
 }
@@ -213,6 +221,38 @@ export function Projects() {
       <p className="mt-3 line-clamp-2 text-sm text-zinc-400">{p.description ?? "No description."}</p></Card>)}</div>}</div>;
 }
 
+
+function McpPanel() {
+  const { user } = useAuth();
+  const defaultUrl = typeof window !== "undefined" ? window.location.origin.replace(/:\d+$/, (m) => (m === ":5173" ? ":3000" : m)) : "http://localhost:3000";
+  const [token, setToken] = useState(""); const [url, setUrl] = useState(defaultUrl); const [copied, setCopied] = useState("");
+  const mode = token.split(".").length === 3 ? "user (operator tools)" : "agent (own-run reporting tools)";
+  const mcpJson = JSON.stringify({ mcpServers: { "agent-operations": { command: "./node_modules/.bin/tsx", args: ["packages/mcp-server/src/index.ts"], env: { PLATFORM_URL: url.replace(/\/$/, ""), AGENT_OPERATIONS_TOKEN: token || "<paste-your-token>" } } } }, null, 2);
+  const cli = `claude mcp add agent-operations --env PLATFORM_URL=${url.replace(/\/$/, "")} --env AGENT_OPERATIONS_TOKEN=${token || "<paste-your-token>"} -- npx tsx packages/mcp-server/src/index.ts`;
+  const copy = async (what: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 2000); } catch {} };
+  const block = (label: string, text: string) => (
+    <div className="mt-3">
+      <div className="mb-1 flex items-center justify-between"><span className="text-xs font-medium text-zinc-400">{label}</span>
+      <Button size="sm" variant="ghost" onClick={() => copy(label, text)}>{copied === label ? "Copied ✓" : "Copy"}</Button></div>
+      <pre className="overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-200">{text}</pre>
+    </div>);
+  return <Card title="Connect via MCP" action={<a className="text-xs font-medium text-emerald-300 hover:text-emerald-200" href="https://github.com/holk26/agent-operations/blob/master/docs/mcp.md" target="_blank" rel="noreferrer">Full MCP guide (EN/ES) ↗</a>}>
+    <p className="text-sm text-zinc-400">Any MCP client (Claude Code, Cursor…) can operate this platform through tools. Paste a token below and copy the config it generates — nothing is stored.</p>
+    <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-zinc-400">
+      <li>Choose a token: your <strong className="text-zinc-200">login JWT</strong> for operator tools, or an <strong className="text-zinc-200">agent token</strong> (Agents page) for agent reporting tools.{user?.role !== "admin" && <span className="text-amber-300"> You are signed in as {user?.role} — operator actions may be rejected by the API.</span>}</li>
+      <li>Copy the config for your client and restart it.</li>
+      <li>For remote agents, run the MCP server with <span className="font-mono text-xs text-zinc-200">MCP_TRANSPORT=http</span> instead (see guide).</li>
+    </ol>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <label>Access token<input className="mt-1.5 font-mono text-xs" type="password" autoComplete="off" placeholder={token ? "" : "Paste JWT or agent token…"} value={token} onChange={(e) => setToken(e.target.value)} aria-label="Access token" /></label>
+      <label>Platform URL<input className="mt-1.5 font-mono text-xs" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Platform URL" /></label>
+    </div>
+    <p className="mt-2 text-xs text-zinc-500">Detected mode: <strong className="text-zinc-300">{mode}</strong></p>
+    {block("Claude Code / .mcp.json", mcpJson)}
+    {block("Claude Code CLI", cli)}
+  </Card>;
+}
+
 export function Settings() {
   const metrics = useQuery({ queryKey: ["metrics"], queryFn: () => api("/metrics/tokens") });
   const users = useQuery({ queryKey: ["users"], queryFn: () => api("/users") });
@@ -223,6 +263,7 @@ export function Settings() {
   const probe = useMutation({ mutationFn: (id: string) => post(`/integrations/${id}/probe`), onSuccess: (r: any, id: string) => setProbeOut((m) => ({ ...m, [id]: r.reachable ? `Reachable${r.version ? ` · v${r.version}` : ""} — ${(r.capabilities ?? []).join(", ") || "no dispatch capability"}` : `Unreachable — ${r.notes ?? ""}` })) });
   const pending = approvals.data ?? [];
   return <div className="space-y-4">
+    <McpPanel />
     <Card title={`Pending approvals (${pending.length})`} className={pending.length ? "!border-amber-400/30" : ""}>
       {approvals.isLoading ? <Skeleton className="h-10" /> : pending.length ? <ul className="divide-y divide-white/[0.06]">{pending.map((a: any) => <li key={a.id} className="flex flex-wrap items-center gap-2 py-3">
         <span className="rounded-lg bg-amber-500/15 p-2 text-amber-300"><Icon name="shield" className="h-4 w-4" /></span>
