@@ -20,6 +20,7 @@
     "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/websocket": "^11.3.8",
     "@opentelemetry/api": "^1.10.0",
@@ -35,11 +36,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@ao/sdk": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@agent-operations/sdk": "workspace:*"
   }
 }

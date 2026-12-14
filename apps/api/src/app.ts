@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import helmet from "@fastify/helmet";
+import multipart from "@fastify/multipart";
 import websocket from "@fastify/websocket";
 import cookie from "@fastify/cookie";
 import { EventEmitter } from "node:events";
@@ -26,9 +27,10 @@ export async function buildApp(opts: { env?: Partial<Env> & Record<string, unkno
   const app = Fastify({ trustProxy: env.TRUST_PROXY, logger: env.LOG_LEVEL !== "silent" && env.NODE_ENV !== "test" ? { level: env.LOG_LEVEL, redact: { paths: ["req.headers.authorization", "req.url", "res.headers[\"set-cookie\"]"], censor: "[Redacted]" } } : false });
   app.decorate("ctx", undefined as any);
   await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(multipart, { limits: { fileSize: env.ATTACHMENT_MAX_MB * 1024 * 1024, files: 1 } });
   await app.register(cookie);
   await app.register(cors, { origin: env.CORS_ORIGIN.split(","), credentials: true });
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: "1 minute" });
+  await app.register(rateLimit, { global: true, max: env.RATE_LIMIT_MAX, timeWindow: "1 minute" });
   await app.register(websocket);
   let redis: Redis | undefined; let publisher: Redis | undefined;
   if (env.REDIS_URL) { try { redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null, lazyConnect: false }); publisher = redis.duplicate(); await Promise.race([redis.ping(), new Promise((_, rej) => setTimeout(() => rej(new Error("redis timeout")), 2000))]); } catch { redis = undefined; publisher = undefined; } }

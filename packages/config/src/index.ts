@@ -10,7 +10,16 @@ export const EnvSchema = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
   LOG_LEVEL: z.string().default("info"),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional(),
+  // Email: set RESEND_API_KEY to deliver via Resend; without it mail is log-only (dev)
+  RESEND_API_KEY: z.string().optional(),
+  METRICS_TOKEN: z.string().optional(),
+  STORAGE_DIR: z.string().optional(),
+  ATTACHMENT_MAX_MB: z.coerce.number().int().positive().default(10),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  MAIL_FROM: z.string().optional(),
   EMBED_WORKER: z.enum(["0", "1"]).default("1"),
+  // "open" anyone can register; "closed" registration needs a project invitation (first admin always allowed)
+  ALLOW_REGISTRATION: z.enum(["open", "closed"]).default("open"),
   // Set to "true" only behind a trusted reverse proxy (correct client IPs for rate limiting)
   TRUST_PROXY: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // heartbeats older than this (seconds) => offline

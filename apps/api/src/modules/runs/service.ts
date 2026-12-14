@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { agentRuns, tasks, approvals, taskComments } from "@ao/database";
+import { agentRuns, tasks, approvals, taskComments, users } from "@ao/database";
+import { notifyProjectUsers, sendEmail } from "../../lib/mailer.js";
 import type { Ctx } from "../../lib/context.js";
 import { emitEvent, audit } from "../../lib/context.js";
 import { httpErr } from "../../lib/http.js";
@@ -21,6 +22,7 @@ export async function ackRun(ctx: Ctx, agentId: string, runId: string) {
     status = "pending_approval";
     await db.update(agentRuns).set({ status, startedAt: run.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, runId));
     await emitEvent(ctx, { type: "approval.requested", projectId: task.projectId, actor: { kind: "agent", id: agentId }, payload: { runId, taskId: task.id, approvalId: ap.id } });
+    void notifyProjectUsers(ctx, task.projectId, `Approval needed: ${task.title}`, `An agent is waiting for your approval to start:\n"${task.title}"\nOpen Agent Operations → Settings → Pending approvals.`);
     return { runId, status, approvalId: ap.id };
   }
   await db.update(agentRuns).set({ status, startedAt: run.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, runId));
@@ -62,6 +64,8 @@ export async function failRun(ctx: Ctx, agentId: string, runId: string, error: s
   // Failed run != failed task: task returns to todo (reassignable), never terminal-failed.
   if (task && !["completed", "cancelled"].includes(task.status)) await db.update(tasks).set({ status: "todo", assigneeAgentId: null, version: (task.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, task.id));
   await emitEvent(ctx, { type: "run.failed", projectId: task?.projectId, actor: { kind: "agent", id: agentId }, payload: { runId, taskId: run.taskId, error } });
+  if (task?.assigneeUserId) { const [u] = await db.select().from(users).where(eq(users.id, task.assigneeUserId)); if (u) void sendEmail(ctx, { to: u.email, subject: `Run failed: ${task.title}`, text: `An agent run failed: ${error}\nTask: ${task.title}\nThe task was returned to To-do for reassignment.` }).catch(() => {}); }
+  else if (task) void notifyProjectUsers(ctx, task.projectId, `Run failed: ${task.title}`, `An agent run failed: ${error}\nTask: ${task.title}\nThe task was returned to To-do for reassignment.`);
   return { runId, status: "failed" };
 }
 export async function blockedRun(ctx: Ctx, agentId: string, runId: string, reason: string) {
@@ -76,6 +80,7 @@ export async function approvalRequestedRun(ctx: Ctx, agentId: string, runId: str
   const [ap] = await db.insert(approvals).values({ runId, taskId: task!.id, requestedByAgentId: agentId, action, detail: detail ?? null }).returning();
   await db.update(agentRuns).set({ status: "pending_approval", updatedAt: new Date() }).where(eq(agentRuns.id, runId));
   await emitEvent(ctx, { type: "approval.requested", projectId: task?.projectId, actor: { kind: "agent", id: agentId }, payload: { runId, taskId: task?.id, approvalId: ap.id, action } });
+  if (task) void notifyProjectUsers(ctx, task.projectId, `Approval needed: ${action}`, `An agent is waiting for approval for "${action}".\nTask: ${task.title}\nOpen Agent Operations → Settings → Pending approvals.`);
   return { runId, approvalId: ap.id };
 }
 export async function cancelRunByUser(ctx: Ctx, userId: string, runId: string) {

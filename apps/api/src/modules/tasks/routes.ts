@@ -1,4 +1,7 @@
 import type { FastifyInstance } from "fastify";
+import { createReadStream } from "node:fs";
+import { mkdir, writeFile, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { eq, and, desc } from "drizzle-orm";
 import { tasks, taskDependencies, taskComments, taskAttachments, agents, agentRuns, outboxEvents, notifications } from "@ao/database";
 import { CreateTaskInput, UpdateTaskInput, ProgressInput, CompleteInput, FailInput, assertTaskTransition, detectCycle } from "@ao/contracts";
@@ -76,6 +79,33 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
   app.get("/tasks/:id/comments", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(taskComments).where(eq(taskComments.taskId, id)).orderBy(desc(taskComments.createdAt)); });
   app.post("/tasks/:id/comments", { preHandler: auth }, async (req) => { const { id } = req.params as any; const t0 = await getTask(ctx, id); await assertProjectAccess(ctx, req.authUser!, t0.projectId); const [c] = await db.insert(taskComments).values({ taskId: id, authorUserId: req.authUser!.id, body: (req.body as any).body }).returning(); return c; });
   app.get("/tasks/:id/attachments", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(taskAttachments).where(eq(taskAttachments.taskId, id)); });
+  app.post("/tasks/:id/attachments/upload", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req, reply) => {
+    const { id } = req.params as any; const t0 = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t0.projectId);
+    const data: any = await (req as any).file();
+    if (!data) throw httpErr(400, "multipart field 'file' is required");
+    const buf: Buffer = await data.toBuffer();
+    if (data.file?.truncated) throw httpErr(413, `File exceeds ${ctx.env.ATTACHMENT_MAX_MB}MB limit`);
+    const fileId = crypto.randomUUID();
+    const ext = (String(data.filename ?? "").split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+    const dir = ctx.env.STORAGE_DIR || join(process.cwd(), "data", "uploads");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${fileId}.${ext}`), buf);
+    const [a] = await db.insert(taskAttachments).values({ id: fileId, taskId: id, name: String(data.filename ?? "file").slice(0, 200), url: `/attachments/${fileId}/download`, mimeType: data.mimetype ?? null, sizeBytes: buf.length, createdBy: req.authUser!.id }).returning();
+    reply.status(201);
+    return a;
+  });
+  app.get("/attachments/:attachmentId/download", { preHandler: auth }, async (req, reply) => {
+    const { attachmentId } = req.params as any;
+    const [a] = await db.select().from(taskAttachments).where(eq(taskAttachments.id, attachmentId));
+    if (!a) throw httpErr(404, "Attachment not found");
+    const t0 = await getTask(ctx, a.taskId); await assertProjectAccess(ctx, req.authUser!, t0.projectId);
+    const dir = ctx.env.STORAGE_DIR || join(process.cwd(), "data", "uploads");
+    const ext = (String(a.name).split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+    try { await stat(join(dir, `${a.id}.${ext}`)); } catch { throw httpErr(404, "Attachment file missing on server storage"); }
+    reply.header("content-type", a.mimeType ?? "application/octet-stream");
+    reply.header("content-disposition", `attachment; filename="${a.name.replace(/["\r\n]/g, "")}"`);
+    return reply.send(createReadStream(join(dir, `${a.id}.${ext}`)));
+  });
   app.post("/tasks/:id/attachments", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; const t0 = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t0.projectId); const b = req.body as any; const [a] = await db.insert(taskAttachments).values({ taskId: id, name: b.name, url: b.url, mimeType: b.mimeType ?? null, sizeBytes: b.sizeBytes ?? null, createdBy: req.authUser!.id }).returning(); return a; });
   // Runs (user-facing)
   app.get("/runs", { preHandler: auth }, async (req) => { const q = req.query as any; let rows = await db.select().from(agentRuns).orderBy(desc(agentRuns.createdAt)); if (q.status) rows = rows.filter((r: any) => r.status === q.status); if (q.taskId) rows = rows.filter((r: any) => r.taskId === q.taskId); if (q.agentId) rows = rows.filter((r: any) => r.agentId === q.agentId); return rows; });

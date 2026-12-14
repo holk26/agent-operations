@@ -31,6 +31,21 @@ export async function registerActivity(app: FastifyInstance, ctx: Ctx) {
       byTaskStatus: Object.fromEntries(["inbox", "backlog", "todo", "in_progress", "blocked", "in_review", "completed", "cancelled"].map((s) => [s, t.filter((x: any) => x.status === s).length])),
     };
   });
+  app.get("/metrics", async (req, reply) => {
+    const bearer = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
+    if (!(ctx.env.METRICS_TOKEN && bearer === ctx.env.METRICS_TOKEN)) await requireUser(ctx)(req, reply);
+    const a = await db.select().from(agents); const t = await db.select().from(tasks); const r = await db.select().from(agentRuns);
+    const count = (rows: any[], key: string, val: string) => rows.filter((x: any) => x[key] === val).length;
+    const lines: string[] = ["# HELP ao_agents Registered agents by status", "# TYPE ao_agents gauge"];
+    for (const s of ["online", "working", "idle", "offline", "disabled"]) lines.push(`ao_agents{status="${s}"} ${count(a, "status", s)}`);
+    lines.push("# HELP ao_tasks Tasks by status", "# TYPE ao_tasks gauge");
+    for (const s of ["inbox", "backlog", "todo", "in_progress", "blocked", "in_review", "completed", "cancelled"]) lines.push(`ao_tasks{status="${s}"} ${count(t, "status", s)}`);
+    lines.push("# HELP ao_runs Execution runs by status", "# TYPE ao_runs gauge");
+    for (const s of ["queued", "dispatched", "acknowledged", "running", "blocked", "pending_approval", "completed", "failed", "cancelled", "timed_out"]) lines.push(`ao_runs{status="${s}"} ${count(r, "status", s)}`);
+    lines.push(`ao_process_uptime_seconds ${Math.round(process.uptime())}`);
+    reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
+    return lines.join("\n") + "\n";
+  });
   app.get("/metrics/tokens", { preHandler: auth }, async () => {
     const r = await db.select().from(agentRuns);
     const sum = (k: string) => r.reduce((acc: number, x: any) => acc + (Number(x[k]) || 0), 0);

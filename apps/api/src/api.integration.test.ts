@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import WebSocket from "ws";
-import { AgentClient } from "@ao/sdk";
+import { AgentClient } from "@agent-operations/sdk";
 import { buildApp } from "./app.js";
+import { agentRuns } from "@ao/database";
+import { sweepTimeoutsAndOffline } from "./lib/dispatch.js";
+import { sentEmails } from "./lib/mailer.js";
 let app: any, base: string, token: string, projectId: string;
 const auth = () => ({ authorization: `Bearer ${token}`, "content-type": "application/json" });
 async function req(method: string, path: string, body?: unknown, headers: any = auth()) {
@@ -12,7 +15,7 @@ async function req(method: string, path: string, body?: unknown, headers: any = 
 }
 async function waitFor(fn: () => Promise<boolean>, timeout = 20000) { const t0 = Date.now(); while (Date.now() - t0 < timeout) { if (await fn()) return; await new Promise((r) => setTimeout(r, 300)); } throw new Error("waitFor timeout"); }
 beforeAll(async () => {
-  const built = await buildApp({ env: { NODE_ENV: "test", DATABASE_URL: "pglite://memory", REDIS_URL: process.env.REDIS_URL && process.env.REDIS_URL.trim() ? process.env.REDIS_URL : "redis://localhost:6379/9", JWT_SECRET: "test-secret-for-integration-1234", AGENT_TOKEN_PEPPER: "test-pepper-integration", LOG_LEVEL: "silent", EMBED_WORKER: "1" } as any });
+  const built = await buildApp({ env: { NODE_ENV: "test", DATABASE_URL: "pglite://memory", REDIS_URL: process.env.REDIS_URL && process.env.REDIS_URL.trim() ? process.env.REDIS_URL : "redis://localhost:6379/9", JWT_SECRET: "test-secret-for-integration-1234", AGENT_TOKEN_PEPPER: "test-pepper-integration", LOG_LEVEL: "silent", EMBED_WORKER: "1", STORAGE_DIR: "/tmp/opencode/test-uploads", RATE_LIMIT_MAX: 100000 } as any });
   app = built.app; await app.listen({ port: 0, host: "127.0.0.1" });
   base = `http://127.0.0.1:${app.server.address().port}`;
   const r = await req("POST", "/auth/register", { email: "admin@test.local", password: "password-123", name: "Admin" }, { "content-type": "application/json" });
@@ -255,6 +258,95 @@ describe("agent operations platform", () => {
     expect((await req("GET", "/mcp-servers", undefined, aH)).status).toBe(200);
     expect((await req("POST", "/skills", { slug: "nope", name: "Nope", content: "x" }, aH)).status).toBe(401);
     expect((await req("GET", "/skills/does-not-exist")).status).toBe(404);
+  });
+  it("password reset flow: forgot → reset → login (token single-use)", async () => {
+    await req("POST", "/auth/register", { email: "reset-me@test.local", password: "password-123", name: "Reset Me" }, { "content-type": "application/json" });
+    const ghost = await req("POST", "/auth/forgot", { email: "ghost@test.local" }, { "content-type": "application/json" });
+    expect(ghost.body.ok).toBe(true); expect(ghost.body.resetToken).toBeUndefined();
+    const forgot = await req("POST", "/auth/forgot", { email: "reset-me@test.local" }, { "content-type": "application/json" });
+    expect(forgot.body.resetToken).toBeTruthy();
+    expect((await req("POST", "/auth/reset", { token: forgot.body.resetToken, password: "new-password-456" }, { "content-type": "application/json" })).status).toBe(200);
+    expect((await req("POST", "/auth/login", { email: "reset-me@test.local", password: "password-123" }, { "content-type": "application/json" })).status).toBe(401);
+    expect((await req("POST", "/auth/login", { email: "reset-me@test.local", password: "new-password-456" }, { "content-type": "application/json" })).status).toBe(200);
+    expect((await req("POST", "/auth/reset", { token: forgot.body.resetToken, password: "another-pass-789" }, { "content-type": "application/json" })).status).toBe(401);
+  });
+  it("approval requested emails project operators (log-only mode)", async () => {
+    const before = sentEmails.length;
+    const ag = (await req("POST", "/agents", { name: "mail-agent" })).body;
+    const ws = new WebSocket(`${base.replace("http", "ws")}/agent/ws`, { headers: { authorization: `Bearer ${ag.token}` } });
+    await new Promise<void>((res, rej) => { ws.once("open", () => res()); ws.once("error", rej); });
+    const t = (await req("POST", "/tasks", { projectId, title: "mail approval", approvalRequired: true })).body;
+    const runId = (await req("POST", `/tasks/${t.id}/assign`, { agentId: ag.id })).body.run.id;
+    await new Promise((resolve) => { ws.on("message", (m) => { const f = JSON.parse(String(m)); if (f.type === "task.dispatch") resolve(f); }); setTimeout(resolve, 15000); });
+    ws.send(JSON.stringify({ type: "ack", runId }));
+    await waitFor(async () => sentEmails.slice(before).some((m) => m.subject.includes("Approval needed") && m.to === "admin@test.local"));
+    ws.close();
+  }, 60000);
+  it("dispatch survives Redis being unavailable (outbox fallback, no lost tasks)", async () => {
+    const built2 = await buildApp({ env: { NODE_ENV: "test", DATABASE_URL: "pglite://memory", REDIS_URL: "redis://127.0.0.1:6399", JWT_SECRET: "test-secret-for-integration-1234", AGENT_TOKEN_PEPPER: "test-pepper-integration", LOG_LEVEL: "silent", EMBED_WORKER: "1" } as any });
+    const app2: any = built2.app;
+    await app2.listen({ port: 0, host: "127.0.0.1" });
+    const base2 = `http://127.0.0.1:${app2.server.address().port}`;
+    try {
+      const inj = async (m: string, p: string, b?: any, h?: any) => { const r = await app2.inject({ method: m, url: p, headers: h ?? { authorization: `Bearer ${tok2}`, "content-type": "application/json" }, payload: b ? JSON.stringify(b) : undefined }); let body: any = {}; try { body = r.json(); } catch {} return { status: r.statusCode, body }; };
+      const reg2 = await app2.inject({ method: "POST", url: "/auth/register", headers: { "content-type": "application/json" }, payload: JSON.stringify({ email: "noredis@test.local", password: "password-123", name: "NoRedis" }) });
+      var tok2 = reg2.json().accessToken;
+      const proj2 = (await inj("POST", "/projects", { name: "NoRedisProj" })).body;
+      const ag2 = (await inj("POST", "/agents", { name: "offline-redis-agent" })).body;
+      const client = new AgentClient({ endpoint: base2, token: ag2.token, heartbeatMs: 2000, handler: async () => ({ summary: "done without redis" }) });
+      await client.connect();
+      const t = (await inj("POST", "/tasks", { projectId: proj2.id, title: "no redis task" })).body;
+      const runId = (await inj("POST", `/tasks/${t.id}/assign`, { agentId: ag2.id })).body.run.id;
+      await waitFor(async () => (await inj("GET", `/runs/${runId}`)).body.status === "completed");
+      await client.disconnect();
+    } finally { await app2.close(); }
+  }, 90000);
+  it("agent disconnecting mid-run loses nothing: reconnect and complete via REST", async () => {
+    let captured = ""; let release: (v: any) => void = () => {};
+    const gate = new Promise<any>((r) => { release = r; });
+    const ag = (await req("POST", "/agents", { name: "flaky-conn" })).body;
+    const c1 = new AgentClient({ endpoint: base, token: ag.token, heartbeatMs: 2000, handler: async (task, c) => { captured = task.runId; await c.reportProgress({ taskId: task.taskId, progress: 10 }); await gate; return { summary: "late" }; } });
+    await c1.connect();
+    await waitFor(async () => (await req("GET", `/agents/${ag.id}`)).body.status === "online");
+    const t = (await req("POST", "/tasks", { projectId, title: "mid-run disconnect" })).body;
+    const runId = (await req("POST", `/tasks/${t.id}/assign`, { agentId: ag.id })).body.run.id;
+    await waitFor(async () => captured === runId);
+    await c1.disconnect();
+    await waitFor(async () => (await req("GET", `/agents/${ag.id}`)).body.status === "offline");
+    expect((await req("GET", `/runs/${runId}`)).body.status).toBe("running");
+    const c2 = new AgentClient({ endpoint: base, token: ag.token, heartbeatMs: 2000 });
+    await c2.connect();
+    const done = await app.inject({ method: "POST", url: `/agent/runs/${runId}/complete`, headers: { authorization: `Bearer ${ag.token}`, "content-type": "application/json" }, payload: JSON.stringify({ resultSummary: "finished after reconnect" }) });
+    expect(done.statusCode).toBe(200);
+    expect((await req("GET", `/runs/${runId}`)).body.status).toBe("completed");
+    const ackAgain = await app.inject({ method: "POST", url: `/agent/runs/${runId}/ack`, headers: { authorization: `Bearer ${ag.token}`, "content-type": "application/json" }, payload: "{}" });
+    expect(ackAgain.statusCode).toBe(409);
+    release(null);
+    await c2.disconnect();
+  }, 90000);
+  it("deadline sweeper times out overdue runs and returns the task to todo", async () => {
+    const ctx: any = (app as any).ctx;
+    const ag = (await req("POST", "/agents", { name: "sweep-agent" })).body;
+    const t = (await req("POST", "/tasks", { projectId, title: "will time out" })).body;
+    await req("PATCH", `/tasks/${t.id}`, { status: "todo" });
+    await req("PATCH", `/tasks/${t.id}`, { status: "in_progress" });
+    const [run] = await ctx.db.insert(agentRuns).values({ taskId: t.id, agentId: ag.id, status: "running", deadlineAt: new Date(Date.now() - 1000) }).returning();
+    await sweepTimeoutsAndOffline(ctx);
+    expect((await req("GET", `/runs/${run.id}`)).body.status).toBe("timed_out");
+    expect((await req("GET", `/tasks/${t.id}`)).body.status).toBe("todo");
+  });
+  it("attachments upload to disk and download; /metrics exposition", async () => {
+    const t = (await req("POST", "/tasks", { projectId, title: "attachment test" })).body;
+    const boundary = "----ao-test-boundary";
+    const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="hello.txt"\r\nContent-Type: text/plain\r\n\r\nfile-content-here\r\n--${boundary}--\r\n`;
+    const up = await app.inject({ method: "POST", url: `/tasks/${t.id}/attachments/upload`, headers: { authorization: `Bearer ${token}`, "content-type": `multipart/form-data; boundary=${boundary}` }, payload });
+    expect(up.statusCode, up.body).toBe(201);
+    const att = up.json(); expect(att.sizeBytes).toBe(17); expect(att.url).toContain("/download");
+    const down = await app.inject({ method: "GET", url: att.url, headers: { authorization: `Bearer ${token}` } });
+    expect(down.statusCode).toBe(200); expect(down.body).toContain("file-content-here");
+    const met = await app.inject({ method: "GET", url: "/metrics", headers: { authorization: `Bearer ${token}` } });
+    expect(met.statusCode).toBe(200); expect(met.body).toContain("ao_agents{"); expect(met.body).toContain("ao_tasks{");
+    expect((await app.inject({ method: "GET", url: "/metrics" })).statusCode).toBe(401);
   });
   it("refresh token rotation: reuse of the old refresh token fails", async () => {
     const login = await app.inject({ method: "POST", url: "/auth/login", headers: { "content-type": "application/json" }, payload: JSON.stringify({ email: "admin@test.local", password: "password-123" }) });

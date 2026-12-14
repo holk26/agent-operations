@@ -22,6 +22,13 @@
       "when": 1797283097797,
       "tag": "0002_cheerful_azazel",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797289440334,
+      "tag": "0003_thankful_daimon_hellstrom",
+      "breakpoints": true
     }
   ]
 }

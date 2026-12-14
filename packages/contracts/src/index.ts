@@ -39,7 +39,7 @@ export const RegisterAgentInput = z.object({
   host: z.string().max(500).nullish(), environment: z.string().max(100).nullish(), version: z.string().max(64).nullish(),
   capabilities: z.array(z.string().min(1).max(100)).max(64).default([]), allowConcurrent: z.boolean().default(false), webhookUrl: z.string().url().refine((v) => !isBlockedWebhookHost(v), "webhookUrl must be a public http(s) URL (private/loopback hosts are blocked to prevent SSRF)").nullish(),
 });
-export const RegisterInput = z.object({ email: z.string().email(), password: z.string().min(8).max(200), name: z.string().min(1).max(200) });
+export const RegisterInput = z.object({ email: z.string().email(), password: z.string().min(8).max(200), name: z.string().min(1).max(200), inviteToken: z.string().optional() });
 export const LoginInput = z.object({ email: z.string().email(), password: z.string().min(1) });
 export const ProgressInput = z.object({ progress: z.number().int().min(0).max(100), message: z.string().max(2000).nullish(), tokenUsage: z.object({ inputTokens: z.number().int().nonnegative().nullish(), outputTokens: z.number().int().nonnegative().nullish(), costUsd: z.number().nonnegative().nullish() }).nullish() });
 export const CompleteInput = z.object({ resultSummary: z.string().max(20000), tokenUsage: ProgressInput.shape.tokenUsage, output: z.unknown().optional() });

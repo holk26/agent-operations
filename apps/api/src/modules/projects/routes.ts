@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { eq, and } from "drizzle-orm";
-import { projects, projectMembers, users, projectInvitations } from "@ao/database";
+import { projects, projectMembers, users, projectInvitations, tasks } from "@ao/database";
 import { CreateProjectInput } from "@ao/contracts";
 import type { Ctx } from "../../lib/context.js";
 import { emitEvent, audit, assertProjectAccess, assertProjectAdmin, assertProjectWrite } from "../../lib/context.js";
@@ -24,6 +24,21 @@ export async function registerProjects(app: FastifyInstance, ctx: Ctx) {
   app.get("/projects/:id", { preHandler: auth }, async (req) => { const { id } = req.params as any; await assertProjectAccess(ctx, req.authUser!, id); const [p] = await db.select().from(projects).where(eq(projects.id, id)); if (!p) throw httpErr(404, "Project not found"); return p; });
   app.patch("/projects/:id", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; await assertProjectWrite(ctx, req.authUser!, id); const [p] = await db.update(projects).set({ ...(req.body as any), updatedAt: new Date() }).where(eq(projects.id, id)).returning(); return p; });
   app.delete("/projects/:id", { preHandler: [...auth, requireRole("admin")] }, async (req) => { const { id } = req.params as any; await db.delete(projects).where(eq(projects.id, id)); await audit(ctx, { userId: req.authUser!.id }, "project.delete", "project", id); return { ok: true }; });
+  app.post("/demo/seed", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
+    const all = await db.select().from(projects);
+    const existing = all.find((p: any) => p.name === "Demo project");
+    if (existing) return { project: existing, tasksCreated: 0, alreadySeeded: true };
+    const [p] = await db.insert(projects).values({ name: "Demo project", description: "Sample workspace to explore the platform — delete it anytime.", createdBy: req.authUser!.id }).returning();
+    await db.insert(projectMembers).values({ projectId: p.id, userId: req.authUser!.id, role: "admin" }).catch(() => {});
+    const demoTasks = [
+      { title: "Welcome — open the Library and read the Code review skill", priority: "medium", status: "todo", tags: ["demo"] },
+      { title: "Try it: register an agent and assign it a task", priority: "high", status: "in_progress", tags: ["demo"] },
+      { title: "Example of a completed task", priority: "low", status: "completed", tags: ["demo"] },
+    ];
+    for (const t of demoTasks) await db.insert(tasks).values({ projectId: p.id, title: t.title, description: "Seeded demo data (POST /demo/seed).", priority: t.priority, status: t.status, tags: t.tags, createdBy: req.authUser!.id });
+    await audit(ctx, { userId: req.authUser!.id }, "demo.seed", "project", p.id);
+    return { project: p, tasksCreated: demoTasks.length, alreadySeeded: false };
+  });
   app.get("/projects/:id/members", { preHandler: auth }, async (req) => {
     const { id } = req.params as any; await assertProjectAccess(ctx, req.authUser!, id);
     const ms = await db.select().from(projectMembers).where(eq(projectMembers.projectId, id));
