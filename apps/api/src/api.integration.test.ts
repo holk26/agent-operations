@@ -233,6 +233,29 @@ describe("agent operations platform", () => {
     const notifs = (await req("GET", "/notifications", undefined, uH2)).body;
     expect(notifs.some((n: any) => n.taskId === t.id)).toBe(true);
   });
+  it("skill & MCP catalog: seeded entries, versioning, agent-token reads, write protection", async () => {
+    const skills = (await req("GET", "/skills")).body;
+    expect(skills.some((s: any) => s.slug === "code-review")).toBe(true);
+    const mcps = (await req("GET", "/mcp-servers")).body;
+    expect(mcps.some((m: any) => m.slug === "filesystem")).toBe(true);
+    const created = await req("POST", "/skills", { slug: "deploy-checklist", name: "Deploy checklist", description: "Pre-release checks", category: "ops", tags: ["deploy"], version: "1.0.0", content: "# v1\nchecklist one" });
+    expect(created.status).toBe(200);
+    const v2 = await req("POST", "/skills/deploy-checklist/versions", { version: "1.1.0", content: "# v2\nchecklist two", changelog: "added rollback step" });
+    expect(v2.status).toBe(200);
+    const latest: any = (await req("GET", "/skills/deploy-checklist")).body;
+    expect(latest.version).toBe("1.1.0"); expect(latest.content).toContain("checklist two");
+    const old: any = (await req("GET", "/skills/deploy-checklist?version=1.0.0")).body;
+    expect(old.content).toContain("checklist one");
+    const mcpCreated = await req("POST", "/mcp-servers", { slug: "my-db", name: "My DB", transport: "http", url: "https://db.example.com/mcp", envVars: [{ name: "DB_TOKEN", required: true }] });
+    expect(mcpCreated.status).toBe(200);
+    // agents can read the catalog with their agent token, but cannot write
+    const ag = (await req("POST", "/agents", { name: "catalog-reader" })).body;
+    const aH = { authorization: `Bearer ${ag.token}`, "content-type": "application/json" };
+    expect((await req("GET", "/skills/code-review", undefined, aH)).status).toBe(200);
+    expect((await req("GET", "/mcp-servers", undefined, aH)).status).toBe(200);
+    expect((await req("POST", "/skills", { slug: "nope", name: "Nope", content: "x" }, aH)).status).toBe(401);
+    expect((await req("GET", "/skills/does-not-exist")).status).toBe(404);
+  });
   it("refresh token rotation: reuse of the old refresh token fails", async () => {
     const login = await app.inject({ method: "POST", url: "/auth/login", headers: { "content-type": "application/json" }, payload: JSON.stringify({ email: "admin@test.local", password: "password-123" }) });
     expect(login.statusCode).toBe(200);

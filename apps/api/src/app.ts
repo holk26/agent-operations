@@ -14,6 +14,7 @@ import { registerAgents } from "./modules/agents/routes.js";
 import { registerTasks } from "./modules/tasks/routes.js";
 import { registerActivity } from "./modules/activity/routes.js";
 import { registerApprovals } from "./modules/approvals/routes.js";
+import { registerLibrary } from "./modules/library/routes.js";
 import { registerWs } from "./lib/ws.js";
 import { relayOutboxOnce, makeQueue, startQueueWorker, sweepTimeoutsAndOffline } from "./lib/dispatch.js";
 import Redis from "ioredis";
@@ -37,7 +38,7 @@ export async function buildApp(opts: { env?: Partial<Env> & Record<string, unkno
   (app as any).ctx = ctx; (ctx as any).queue = queue;
   app.get("/health", async () => ({ status: "ok", uptime: process.uptime(), ts: new Date().toISOString(), db: dbh.kind, redis: !!redis }));
   app.get("/", async () => ({ name: "agent-operations", version: "0.1.0", docs: "/docs" }));
-  await registerAuth(app, ctx); await registerProjects(app, ctx); await registerAgents(app, ctx); await registerTasks(app, ctx); await registerActivity(app, ctx); await registerApprovals(app, ctx);
+  await registerAuth(app, ctx); await registerProjects(app, ctx); await registerAgents(app, ctx); await registerTasks(app, ctx); await registerActivity(app, ctx); await registerApprovals(app, ctx); await registerLibrary(app, ctx);
   await registerWs(app, ctx);
   app.setErrorHandler((err: any, _req, reply) => {
     const status = err.statusCode ?? (err.name === "ZodError" ? 400 : 500);

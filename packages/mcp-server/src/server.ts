@@ -10,6 +10,12 @@ async function safe(fn: () => Promise<unknown>) { try { return text(await fn());
 export function buildMcpServer(client: PlatformClient, mode: McpMode): McpServer {
   const server = new McpServer({ name: "agent-operations", version: "0.1.0" });
 
+  // Catalog discovery — available in both modes (agents fetch skills/MCP configs from here)
+  server.registerTool("list_skills", { description: "List skills in the central catalog (reusable instruction bundles for agents), optionally filtered by category or tag", inputSchema: { category: z.string().optional(), tag: z.string().optional() } }, async (q) => safe(() => client.listSkills(q)));
+  server.registerTool("get_skill", { description: "Get a skill by slug, including its full content (latest version unless version is given)", inputSchema: { slug: z.string().min(1), version: z.string().optional() } }, async ({ slug, version }) => safe(() => client.getSkill(slug, version)));
+  server.registerTool("list_mcp_servers", { description: "List MCP servers in the central catalog with their connection templates", inputSchema: { category: z.string().optional(), tag: z.string().optional() } }, async (q) => safe(() => client.listMcpServers(q)));
+  server.registerTool("get_mcp_server", { description: "Get one MCP server entry by slug (transport, command/url, required env vars)", inputSchema: { slug: z.string().min(1) } }, async ({ slug }) => safe(() => client.getMcpServer(slug)));
+
   if (mode === "user") {
     server.registerTool("list_agents", { description: "List registered agents with status, capabilities and current run", inputSchema: {} }, async () => safe(() => client.listAgents()));
     server.registerTool("list_projects", { description: "List projects the user can access", inputSchema: {} }, async () => safe(() => client.listProjects()));

@@ -34,6 +34,12 @@ export class PlatformClient {
     return this.get(`/events${sp.toString() ? `?${sp}` : ""}`);
   }
 
+  // skill / MCP catalog (user JWT or agent token both work)
+  listSkills(q: { category?: string; tag?: string } = {}) { const sp = new URLSearchParams(q as any); const qs = sp.toString(); return this.get(`/skills${qs ? `?${qs}` : ""}`); }
+  getSkill(slug: string, version?: string) { return this.get(`/skills/${slug}${version ? `?version=${encodeURIComponent(version)}` : ""}`); }
+  listMcpServers(q: { category?: string; tag?: string } = {}) { const sp = new URLSearchParams(q as any); const qs = sp.toString(); return this.get(`/mcp-servers${qs ? `?${qs}` : ""}`); }
+  getMcpServer(slug: string) { return this.get(`/mcp-servers/${slug}`); }
+
   // agent (agent token)
   heartbeat(input: { status?: string; currentRunId?: string } = {}) { return this.post("/agent/heartbeat", input); }
   listMyRuns(status?: string) { return this.get(`/agent/runs${status ? `?status=${status}` : ""}`); }

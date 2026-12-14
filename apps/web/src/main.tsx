@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, RouterProvider, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { Avatar, Button } from "@ao/ui";
 import { useAuth, api } from "./lib/store";
-import { Overview, Agents, Tasks, Activity, Runs, Projects, Settings } from "./pages";
+import { Overview, Agents, Tasks, Activity, Runs, Projects, Library, Settings } from "./pages";
 import { Icon, BrandMark } from "./components/icons";
 import "./index.css";
 const qc = new QueryClient();
@@ -28,7 +28,7 @@ function Login() {
 }
 const NAV = [
   ["/", "Overview", "grid"], ["/agents", "Agents", "cpu"], ["/tasks", "Tasks", "kanban"],
-  ["/activity", "Activity", "pulse"], ["/runs", "Runs", "play"], ["/projects", "Projects", "folder"], ["/settings", "Settings", "gear"],
+  ["/activity", "Activity", "pulse"], ["/runs", "Runs", "play"], ["/projects", "Projects", "folder"], ["/library", "Library", "layers"], ["/settings", "Settings", "gear"],
 ] as const;
 const TITLES: Record<string, [string, string]> = {
   "/": ["Overview", "What's happening across your agents and tasks"],
@@ -37,6 +37,7 @@ const TITLES: Record<string, [string, string]> = {
   "/activity": ["Activity", "Everything that happened, in order"],
   "/runs": ["Runs", "Each attempt by an agent to do a task"],
   "/projects": ["Projects", "Groups of people and agents working together"],
+  "/library": ["Library", "Reusable skills and MCP servers your agents can fetch"],
   "/settings": ["Settings", "Your team, approvals, integrations and usage"],
 };
 function Shell() {
@@ -94,13 +95,13 @@ function Shell() {
 
     {/* Mobile bottom navigation */}
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Primary mobile">
-      <div className="grid grid-cols-6">{NAV.slice(0, 6).map(([to, label, icon]) => navLink(to, label, icon, true))}</div>
+      <div className="grid grid-cols-7">{NAV.filter(([to]) => to !== "/settings").map(([to, label, icon]) => navLink(to, label, icon, true))}</div>
     </nav>
   </div>;
 }
 const rootRoute = createRootRoute({ component: Shell });
 const mk = (path: string, comp: any) => createRoute({ getParentRoute: () => rootRoute, path, component: comp });
-const routeTree = rootRoute.addChildren([mk("/", Overview), mk("/agents", Agents), mk("/tasks", Tasks), mk("/activity", Activity), mk("/runs", Runs), mk("/projects", Projects), mk("/settings", Settings)]);
+const routeTree = rootRoute.addChildren([mk("/", Overview), mk("/agents", Agents), mk("/tasks", Tasks), mk("/activity", Activity), mk("/runs", Runs), mk("/projects", Projects), mk("/library", Library), mk("/settings", Settings)]);
 const router = createRouter({ routeTree });
 declare module "@tanstack/react-router" { interface Register { router: typeof router } }
 function App() { const { user } = useAuth(); return user ? <RouterProvider router={router} /> : <Login />; }

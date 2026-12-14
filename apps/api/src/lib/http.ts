@@ -28,5 +28,14 @@ export async function requireAgent(ctx: Ctx, req: FastifyRequest): Promise<strin
   if (!agent || agent.status === "disabled") throw httpErr(401, "Agent disabled");
   req.authAgentId = cred.agentId; return cred.agentId;
 }
+/** Accepts either a user JWT (sets req.authUser) or an agent token (sets req.authAgentId). */
+export async function requireUserOrAgent(ctx: Ctx, req: FastifyRequest): Promise<void> {
+  const h = req.headers.authorization ?? "";
+  const token = h.startsWith("Bearer ") ? h.slice(7) : "";
+  if (token) {
+    try { const p: any = verifyJwt(token, ctx.env.JWT_SECRET); req.authUser = { id: p.sub, email: p.email, role: p.role, name: p.name }; return; } catch { /* not a JWT — try agent token */ }
+  }
+  await requireAgent(ctx, req);
+}
 export function httpErr(status: number, message: string) { const e: any = new Error(message); e.statusCode = status; return e; }
 export function bearer(req: FastifyRequest): string { const h = req.headers.authorization ?? ""; return h.startsWith("Bearer ") ? h.slice(7) : ""; }

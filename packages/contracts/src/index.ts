@@ -44,6 +44,24 @@ export const LoginInput = z.object({ email: z.string().email(), password: z.stri
 export const ProgressInput = z.object({ progress: z.number().int().min(0).max(100), message: z.string().max(2000).nullish(), tokenUsage: z.object({ inputTokens: z.number().int().nonnegative().nullish(), outputTokens: z.number().int().nonnegative().nullish(), costUsd: z.number().nonnegative().nullish() }).nullish() });
 export const CompleteInput = z.object({ resultSummary: z.string().max(20000), tokenUsage: ProgressInput.shape.tokenUsage, output: z.unknown().optional() });
 export const FailInput = z.object({ error: z.string().min(1).max(20000) });
+const slug = z.string().min(1).max(80).regex(/^[a-z0-9][a-z0-9-_]*$/, "slug must be lowercase letters, digits, - or _");
+export const CreateSkillInput = z.object({
+  slug, name: z.string().min(1).max(200), description: z.string().max(5000).nullish(),
+  category: z.string().max(80).default("general"), tags: z.array(z.string().max(48)).max(32).default([]),
+  authorName: z.string().max(120).nullish(), version: z.string().min(1).max(40).default("1.0.0"),
+  content: z.string().min(1).max(200000), changelog: z.string().max(5000).nullish(),
+});
+export const CreateSkillVersionInput = z.object({
+  version: z.string().min(1).max(40), content: z.string().min(1).max(200000), changelog: z.string().max(5000).nullish(),
+});
+export const McpEnvVar = z.object({ name: z.string().min(1).max(120), description: z.string().max(500).nullish(), required: z.boolean().default(false) });
+export const CreateMcpServerInput = z.object({
+  slug, name: z.string().min(1).max(200), description: z.string().max(5000).nullish(),
+  category: z.string().max(80).default("general"), tags: z.array(z.string().max(48)).max(32).default([]),
+  transport: z.enum(["stdio", "http"]).default("stdio"),
+  command: z.string().max(500).nullish(), args: z.array(z.string().max(500)).max(32).default([]),
+  url: z.string().url().nullish(), envVars: z.array(McpEnvVar).max(32).default([]), version: z.string().max(40).nullish(),
+}).refine((v) => v.transport === "http" ? !!v.url : !!v.command, "stdio servers need command, http servers need url");
 export const TERMINAL_RUN_STATUSES: RunStatus[] = ["completed", "failed", "cancelled", "timed_out"];
 export const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   inbox: ["backlog", "todo", "in_progress", "cancelled"], backlog: ["todo", "inbox", "cancelled"],

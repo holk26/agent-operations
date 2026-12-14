@@ -49,5 +49,16 @@ export class AgentClient {
   async failRun(runId: string, error: string) { this.send({ type: "fail", runId, error }); }
   async blocked(runId: string, reason: string) { this.send({ type: "blocked", runId, reason }); }
   onDispatch(handler: AgentClientOptions["handler"]) { this.opts.handler = handler; }
+  // --- Central skill / MCP catalog discovery ---
+  private async catalogGet(path: string) {
+    const res = await fetch(`${this.opts.endpoint.replace(/\/$/, "")}${path}`, { headers: { authorization: `Bearer ${this.opts.token}` } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((body as any)?.error ?? `HTTP ${res.status} on ${path}`);
+    return body;
+  }
+  async listSkills(q: { category?: string; tag?: string } = {}) { const sp = new URLSearchParams(q as any); const qs = sp.toString(); return this.catalogGet(`/skills${qs ? `?${qs}` : ""}`); }
+  async getSkill(slug: string, version?: string) { return this.catalogGet(`/skills/${slug}${version ? `?version=${encodeURIComponent(version)}` : ""}`); }
+  async listMcpServers(q: { category?: string; tag?: string } = {}) { const sp = new URLSearchParams(q as any); const qs = sp.toString(); return this.catalogGet(`/mcp-servers${qs ? `?${qs}` : ""}`); }
+  async getMcpServer(slug: string) { return this.catalogGet(`/mcp-servers/${slug}`); }
   async disconnect() { this.closed = true; this.stopHeartbeat(); if (this.timer) clearTimeout(this.timer); this.ws?.close(); this.ws = null; }
 }

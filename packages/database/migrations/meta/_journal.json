@@ -15,6 +15,13 @@
       "when": 1797281682497,
       "tag": "0001_naive_freak",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797283097797,
+      "tag": "0002_cheerful_azazel",
+      "breakpoints": true
     }
   ]
 }

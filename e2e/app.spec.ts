@@ -35,6 +35,11 @@ test("register, create project, register agent, create task", async ({ page }) =
   await expect(page.getByText(/"agent-operations"/).first()).toBeVisible();
   await expect(page.getByText(/"command": ".\/node_modules\/.bin\/tsx"/).first()).toBeVisible();
   await expect(page.getByText(/Detected mode:/)).toBeVisible();
+  // Central Library: seeded skills and MCP servers are discoverable
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page.getByText("Code review").first()).toBeVisible();
+  await page.getByRole("tab", { name: "MCP servers" }).click();
+  await expect(page.getByText("Filesystem").first()).toBeVisible();
 });
 
 test("expired access token is silently refreshed via cookie", async ({ page }) => {

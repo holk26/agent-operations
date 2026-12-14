@@ -55,6 +55,8 @@ describe("agent mode tools", () => {
     expect(names).toContain("report_progress");
     expect(names).toContain("complete_run");
     expect(names).toContain("request_approval");
+    expect(names).toContain("get_skill");
+    expect(names).toContain("list_mcp_servers");
     expect(names).not.toContain("create_task");
     await mcp.close();
   });
