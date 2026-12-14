@@ -1,1 +1,17 @@
-{"extends":"../../tsconfig.base.json","compilerOptions":{"outDir":"dist","module":"ESNext","moduleResolution":"bundler","types":["node"]},"include":["src/**/*.ts","../api/src/lib/**/*.ts","../api/src/modules/**/*.ts"]}
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": [
+      "node"
+    ],
+    "rootDir": "../.."
+  },
+  "include": [
+    "src/**/*.ts",
+    "../api/src/lib/**/*.ts",
+    "../api/src/modules/**/*.ts"
+  ]
+}

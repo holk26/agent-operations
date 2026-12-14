@@ -23,9 +23,9 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "turbo": "^2.5.0",
-    "typescript": "^5.8.3",
-    "vitest": "^3.1.0",
-    "@playwright/test": "^1.50.0"
+    "@playwright/test": "^1.66.0",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
