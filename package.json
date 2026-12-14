@@ -24,7 +24,7 @@
   "devDependencies": {
     "turbo": "^2.5.0",
     "typescript": "^5.8.3",
-    "vitest": "^3.1.0",
+    "vitest": "^4.1.11",
     "@playwright/test": "^1.50.0"
   }
 }
