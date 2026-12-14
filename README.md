@@ -13,6 +13,11 @@ Self-hosted, open-source **control plane for autonomous AI agents**: register ag
 - **Human approval workflows** for sensitive operations; RBAC (`admin|operator|viewer`) + per-project membership; audit log.
 - **SDK + adapters**: guaranteed path is the TypeScript SDK over outbound WebSocket. Hermes / Claude Code adapters probe honestly and report `unsupported` instead of inventing control (see [docs/integrations.md](docs/integrations.md)).
 
+## Documentation / Documentación
+
+- **Usage guide:** [English](docs/usage.en.md) · [Español](docs/uso.es.md) — running the platform, connecting remote agents (any PC/VPS, outbound only), tasks, approvals, monitoring, troubleshooting.
+- [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
+
 ## Quick start (Docker)
 
 ```bash
