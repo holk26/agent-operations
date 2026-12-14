@@ -201,6 +201,38 @@ describe("agent operations platform", () => {
     const evs = (await req("GET", `/events?projectId=${p2.id}`, undefined, uH)).body;
     expect(evs.length).toBe(0);
   });
+  it("teams: project roles are enforced, invites accepted by new users, members listed with emails", async () => {
+    const reg = await req("POST", "/auth/register", { email: `team-${Date.now()}@test.local`, password: "password-123", name: "Teammate" }, { "content-type": "application/json" });
+    const uid = reg.body.user.id;
+    const uH = { authorization: `Bearer ${reg.body.accessToken}`, "content-type": "application/json" };
+    // promote to global operator, but project role starts as viewer
+    expect((await req("PATCH", `/users/${uid}`, { role: "operator" })).status).toBe(200);
+    const p3 = (await req("POST", "/projects", { name: "TeamProj" })).body;
+    await req("POST", `/projects/${p3.id}/members`, { userId: uid, role: "viewer" });
+    expect((await req("POST", "/tasks", { projectId: p3.id, title: "viewer cannot" }, uH)).status).toBe(403);
+    expect((await req("PATCH", `/projects/${p3.id}/members/${uid}`, { role: "operator" })).status).toBe(200);
+    // JWT claims are frozen at login; re-login to pick up the operator role
+    const relogin = await req("POST", "/auth/login", { email: reg.body.user.email, password: "password-123" }, { "content-type": "application/json" });
+    const uH2 = { authorization: `Bearer ${relogin.body.accessToken}`, "content-type": "application/json" };
+    expect((await req("POST", "/tasks", { projectId: p3.id, title: "operator can" }, uH2)).status).toBe(200);
+    const members = (await req("GET", `/projects/${p3.id}/members`)).body;
+    expect(members.some((m: any) => m.email?.startsWith("team-") && m.role === "operator")).toBe(true);
+    // invite flow for a not-yet-registered email
+    const invEmail = `invited-${Date.now()}@test.local`;
+    const inv = await req("POST", `/projects/${p3.id}/invite`, { email: invEmail, role: "operator" });
+    expect(inv.status).toBe(200); expect(inv.body.inviteToken).toBeTruthy();
+    const reg2 = await req("POST", "/auth/register", { email: invEmail, password: "password-123", name: "Invited" }, { "content-type": "application/json" });
+    const u2H = { authorization: `Bearer ${reg2.body.accessToken}`, "content-type": "application/json" };
+    const mine = (await req("GET", "/invitations", undefined, u2H)).body;
+    expect(mine.length).toBe(1);
+    expect((await req("POST", `/invitations/${mine[0].id}/accept`, {}, u2H)).status).toBe(200);
+    expect((await req("GET", `/projects/${p3.id}`, undefined, u2H)).status).toBe(200);
+    // assigning a task to a user creates a notification for them
+    const t = (await req("POST", "/tasks", { projectId: p3.id, title: "notify me" })).body;
+    await req("POST", `/tasks/${t.id}/assign`, { userId: uid });
+    const notifs = (await req("GET", "/notifications", undefined, uH2)).body;
+    expect(notifs.some((n: any) => n.taskId === t.id)).toBe(true);
+  });
   it("refresh token rotation: reuse of the old refresh token fails", async () => {
     const login = await app.inject({ method: "POST", url: "/auth/login", headers: { "content-type": "application/json" }, payload: JSON.stringify({ email: "admin@test.local", password: "password-123" }) });
     expect(login.statusCode).toBe(200);

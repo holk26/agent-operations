@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Avatar, Badge, Button, Card, EmptyState, Progress, Skeleton, shortId, statusTone, timeAgo } from "@ao/ui";
 import { api, post, patch, del, useAuth } from "./lib/store";
@@ -15,9 +16,21 @@ const eventDot = (t: string) => t.startsWith("agent.") ? "bg-sky-400" : t.starts
 export function Overview() {
   const o = useQuery({ queryKey: ["overview"], queryFn: () => api("/overview"), refetchInterval: 5000 });
   const ev = useQuery({ queryKey: ["events"], queryFn: () => api("/events?limit=30"), refetchInterval: 5000 });
+  const projs = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") });
   if (o.isLoading) return <Loading rows={4} />; if (o.error) return <QueryError error={o.error} />;
-  const d = o.data; const totalTasks = Math.max(1, Object.values(d.byTaskStatus ?? {}).reduce((a: number, b: any) => a + Number(b), 0));
+  const d = o.data; const totalTasks = Object.values(d.byTaskStatus ?? {}).reduce((a: number, b: any) => a + Number(b), 0);
+  const steps = [
+    { label: "Create your first project", hint: "A project is a workspace for a team of people and agents.", done: (projs.data?.length ?? 0) > 0, to: "/projects" },
+    { label: "Register an agent", hint: "An agent is a program on any computer that connects outward — no ports to open on that machine.", done: d.totalAgents > 0, to: "/agents" },
+    { label: "Create and assign a task", hint: "Write what needs doing, assign it, and watch it happen live.", done: totalTasks > 0, to: "/tasks" },
+  ];
   return <div className="space-y-4">
+    {steps.some((s) => !s.done) && <Card title="Get started — 3 steps, about 2 minutes">
+      <ol className="space-y-3">{steps.map((s, i) => <li key={s.to} className="flex items-start gap-3">
+        <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${s.done ? "bg-emerald-500 text-emerald-950" : "bg-white/[0.08] text-zinc-300"}`}>{s.done ? "✓" : i + 1}</span>
+        <span className="min-w-0 flex-1"><Link to={s.to as never} className={`font-medium hover:text-emerald-300 ${s.done ? "text-zinc-500 line-through" : "text-zinc-100"}`}>{s.label}</Link>
+        <span className="block text-sm text-zinc-500">{s.hint}</span></span></li>)}</ol>
+    </Card>}
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
       <Stat label="Total agents" value={d.totalAgents} icon="cpu" />
       <Stat label="Online" value={d.onlineAgents} icon="check" accent="bg-emerald-500/15 text-emerald-300" />
@@ -31,7 +44,7 @@ export function Overview() {
       <Card title="Tasks by status" className="xl:col-span-2"><div className="space-y-2.5">
         {Object.entries(d.byTaskStatus ?? {}).map(([s, n]: any) => <div key={s} className="flex items-center gap-3 text-sm">
           <span className="w-24 shrink-0 capitalize text-zinc-400">{s.replace("_", " ")}</span>
-          <Progress value={(Number(n) / totalTasks) * 100} tone={s === "completed" ? "bg-emerald-400" : s === "blocked" ? "bg-red-400" : s === "in_progress" ? "bg-amber-400" : "bg-zinc-500"} />
+          <Progress value={(Number(n) / Math.max(1, totalTasks)) * 100} tone={s === "completed" ? "bg-emerald-400" : s === "blocked" ? "bg-red-400" : s === "in_progress" ? "bg-amber-400" : "bg-zinc-500"} />
           <span className="tnum w-8 text-right text-zinc-300">{n}</span></div>)}
         {!(d.activeTasks || d.failedRuns) && <p className="text-sm text-zinc-500">No tasks yet — create one in Tasks.</p>}
       </div></Card>
@@ -63,7 +76,13 @@ export function Agents() {
       <Button type="submit" disabled={create.isPending} className="w-full sm:w-auto"><Icon name="plus" className="h-4 w-4" />Register</Button></form>
       {token && <div className="mt-3 flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 sm:flex-row sm:items-center"><p className="min-w-0 flex-1 break-all font-mono text-xs text-emerald-200">Agent token (shown once): {token}</p>
         <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(token)}>Copy</Button></div>}
-      {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
+      {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}
+      <details className="mt-3 text-sm text-zinc-400">
+        <summary className="cursor-pointer font-medium text-zinc-300">How does an agent connect? (No ports to open)</summary>
+        <p className="mt-2 leading-relaxed">An <strong className="text-zinc-200">agent</strong> is a small program that runs on another computer (your PC, a VPS, a home server…). It connects <em>outward</em> to this platform over the internet, so you don't need to open any ports on that machine. Register it above, copy its token, and on that machine run:</p>
+        <pre className="mt-2 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-200">{`AGENT_TOKEN=<paste-token-from-above> CONTROL_PLANE_URL=${typeof window !== "undefined" ? window.location.origin.replace(":5173", ":3000") : "http://localhost:3000"} pnpm --filter @ao/example-agent start`}</pre>
+        <p className="mt-2">Then it appears here as <strong className="text-zinc-200">online</strong>, and you can assign tasks to it. Prefer MCP? See Settings → “Connect via MCP”.</p>
+      </details></Card>
     {q.isLoading ? <Loading /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No agents registered" hint="Register an agent above, then run the SDK on its machine: CONTROL_PLANE_URL=… AGENT_TOKEN=… pnpm --filter @ao/example-agent start" /> :
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((a: any) => <Card key={a.id} className="!p-0 overflow-hidden">
       <div className="flex items-center gap-3 p-4 pb-3"><span className="relative"><Avatar name={a.name} /><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-zinc-900 ${a.status === "online" || a.status === "working" ? "bg-emerald-400" : a.status === "idle" ? "bg-amber-400" : "bg-red-400"}`} /></span>
@@ -93,7 +112,8 @@ export function Tasks() {
   const [dragId, setDragId] = useState(""); const [overCol, setOverCol] = useState("");
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") });
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api("/agents") });
-  const tasks = useQuery({ queryKey: ["tasks"], queryFn: () => api("/tasks"), refetchInterval: 5000 });
+  const [mineOnly, setMineOnly] = useState(false);
+  const tasks = useQuery({ queryKey: ["tasks", mineOnly], queryFn: () => api(`/tasks${mineOnly ? "?mine=true" : ""}`), refetchInterval: 5000 });
   const [form, setForm] = useState({ title: "", priority: "medium", projectId: "" });
   useEffect(() => { if (!form.projectId && projects.data?.[0]) setForm((f) => ({ ...f, projectId: projects.data[0].id })); }, [projects.data]);
   const create = useMutation({ mutationFn: () => post("/tasks", { ...form, projectId: form.projectId }), onSuccess: () => { setForm({ ...form, title: "" }); qc.invalidateQueries({ queryKey: ["tasks"] }); } });
@@ -124,11 +144,13 @@ export function Tasks() {
       <Button type="submit" disabled={create.isPending || !form.projectId} className="w-full sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form>
       {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
 
-    <div className="flex items-center justify-between gap-3">
-      <p className="text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks · drag cards between columns</p>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks{mineOnly ? " assigned to you" : ""} · drag cards between columns</p>
+      <div className="flex items-center gap-2">
+      <Button size="sm" variant={mineOnly ? "primary" : "ghost"} onClick={() => setMineOnly(!mineOnly)} aria-pressed={mineOnly}>My tasks</Button>
       <div className="flex rounded-xl border border-white/10 bg-zinc-900/80 p-1" role="tablist" aria-label="Task view">
         {(["kanban", "list"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-sm capitalize ${view === v ? "bg-white/10 font-semibold text-white" : "text-zinc-400 hover:text-zinc-200"}`}>{v}</button>)}
-      </div></div>
+      </div></div></div>
 
     {move.error && <p role="alert" className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">{(move.error as Error).message}</p>}
     {tasks.isLoading ? <Loading rows={2} /> : tasks.error ? <QueryError error={tasks.error} /> : !all.length ? <EmptyState title="No tasks yet" hint="Create your first task above, then assign it to an agent." /> :
@@ -209,18 +231,75 @@ export function Runs() {
   </Card>;
 }
 
+function ProjectCard({ p }: { p: any }) {
+  const qc = useQueryClient(); const { user } = useAuth();
+  const [open, setOpen] = useState(false); const [email, setEmail] = useState(""); const [role, setRole] = useState("viewer"); const [msg, setMsg] = useState("");
+  const members = useQuery({ queryKey: ["members", p.id], queryFn: () => api(`/projects/${p.id}/members`), enabled: open });
+  const me = (members.data ?? []).find((m: any) => m.userId === user?.id);
+  const canManage = user?.role === "admin" || me?.role === "admin";
+  const invite = useMutation({ mutationFn: () => post(`/projects/${p.id}/invite`, { email, role }), onSuccess: (r: any) => { setMsg(r.existingUser ? `${email} joined the team` : `Invitation created for ${email} — share this code with them: ${r.inviteToken}`); setEmail(""); members.refetch(); }, onError: (e) => setMsg((e as Error).message) });
+  const remove = useMutation({ mutationFn: (uid: string) => del(`/projects/${p.id}/members/${uid}`), onSuccess: () => members.refetch() });
+  const setRoleM = useMutation({ mutationFn: ({ uid, role: r }: any) => patch(`/projects/${p.id}/members/${uid}`, { role: r }), onSuccess: () => members.refetch() });
+  return <Card><div className="flex items-center gap-3"><span className="rounded-xl bg-sky-500/15 p-2.5 text-sky-300"><Icon name="folder" className="h-5 w-5" /></span>
+    <div className="min-w-0 flex-1"><p className="truncate font-semibold">{p.name}</p><p className="font-mono text-[11px] text-zinc-600" title={p.id}>{shortId(p.id)}</p></div>
+    <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>Team</Button></div>
+    <p className="mt-3 line-clamp-2 text-sm text-zinc-400">{p.description ?? "No description."}</p>
+    {open && <div className="mt-4 border-t border-white/[0.07] pt-3">
+      {members.isLoading ? <Skeleton className="h-16" /> : members.error ? <QueryError error={members.error} /> :
+      <ul className="space-y-2">{(members.data ?? []).map((m: any) => <li key={m.id} className="flex flex-wrap items-center gap-2">
+        <Avatar name={m.name ?? m.email ?? "?"} />
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{m.name ?? "—"}</span><span className="block truncate text-[11px] text-zinc-500">{m.email}</span></span>
+        {canManage && m.userId !== user?.id ? <span className="flex items-center gap-1.5">
+          <select className="!w-auto !py-1 text-xs" value={m.role} aria-label={`Role for ${m.email}`} onChange={(e) => setRoleM.mutate({ uid: m.userId, role: e.target.value })}><option value="admin">admin</option><option value="operator">operator</option><option value="viewer">viewer</option></select>
+          <Button size="sm" variant="ghost" aria-label={`Remove ${m.email} from team`} onClick={() => { if (window.confirm(`Remove ${m.email} from "${p.name}"?`)) remove.mutate(m.userId); }}>✕</Button></span>
+        : <Badge tone={m.role === "admin" ? "green" : m.role === "operator" ? "blue" : "zinc"}>{m.role}</Badge>}
+      </li>)}</ul>}
+      {canManage && <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (email.trim()) invite.mutate(); }}>
+        <input className="flex-1" type="email" required placeholder="teammate@example.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Invite by email" />
+        <select className="sm:!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Invite role"><option value="viewer">viewer (read)</option><option value="operator">operator (can work)</option><option value="admin">admin (full)</option></select>
+        <Button type="submit" size="sm" disabled={invite.isPending}>Invite</Button></form>}
+      {msg && <p className="mt-2 break-all rounded-lg border border-white/[0.08] bg-black/30 p-2.5 font-mono text-[11px] text-zinc-300">{msg}</p>}
+      {!canManage && <p className="mt-2 text-xs text-zinc-600">Only project admins can invite or remove teammates.</p>}
+    </div>}
+  </Card>;
+}
 export function Projects() {
   const qc = useQueryClient(); const q = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") }); const [name, setName] = useState("");
   const create = useMutation({ mutationFn: () => post("/projects", { name }), onSuccess: () => { setName(""); qc.invalidateQueries({ queryKey: ["projects"] }); } });
-  return <div className="space-y-4"><Card title="New project"><form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+  return <div className="space-y-4"><Card title="New project" action={<span className="text-[11px] normal-case tracking-normal text-zinc-500">people + agents work here</span>}><form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
     <label className="flex-1">Project name<input className="mt-1.5" required placeholder="Core platform" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" /></label>
-    <Button type="submit" disabled={create.isPending} className="sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form></Card>
-    {q.isLoading ? <Loading rows={2} /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No projects yet" hint="Create your first project above — tasks and agents are grouped inside it." /> :
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((p: any) => <Card key={p.id}><div className="flex items-center gap-3"><span className="rounded-xl bg-sky-500/15 p-2.5 text-sky-300"><Icon name="folder" className="h-5 w-5" /></span>
-      <div className="min-w-0"><p className="truncate font-semibold">{p.name}</p><p className="font-mono text-[11px] text-zinc-600" title={p.id}>{shortId(p.id)}</p></div></div>
-      <p className="mt-3 line-clamp-2 text-sm text-zinc-400">{p.description ?? "No description."}</p></Card>)}</div>}</div>;
+    <Button type="submit" disabled={create.isPending} className="sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form>
+    {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
+    {q.isLoading ? <Loading rows={2} /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No projects yet" hint="Create your first project above — tasks and agents are grouped inside it, and your team joins from the Team button on each card." /> :
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((p: any) => <ProjectCard key={p.id} p={p} />)}</div>}</div>;
 }
 
+
+
+function NotificationsCard() {
+  const q = useQuery({ queryKey: ["notifications"], queryFn: () => api("/notifications"), refetchInterval: 15000 });
+  const read = useMutation({ mutationFn: (id: string) => patch(`/notifications/${id}/read`, {}), onSuccess: () => q.refetch() });
+  const rows = q.data ?? [];
+  return <Card title={`Notifications (${rows.filter((n: any) => !n.readAt).length} unread)`}>
+    {q.isLoading ? <Skeleton className="h-12" /> : !rows.length ? <p className="text-sm text-zinc-500">Nothing yet. You'll be notified here when a task is assigned to you.</p> :
+    <ul className="divide-y divide-white/[0.06]">{rows.slice(0, 20).map((n: any) => <li key={n.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+      <span className={`h-2 w-2 shrink-0 rounded-full ${n.readAt ? "bg-zinc-700" : "bg-emerald-400"}`} />
+      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{n.title}</span><span className="block truncate text-xs text-zinc-500">{n.body ?? ""} · {timeAgo(n.createdAt)}</span></span>
+      {!n.readAt && <Button size="sm" variant="ghost" onClick={() => read.mutate(n.id)}>Mark read</Button>}</li>)}</ul>}
+  </Card>;
+}
+function InvitationsCard() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["invitations"], queryFn: () => api("/invitations"), refetchInterval: 15000 });
+  const accept = useMutation({ mutationFn: (id: string) => post(`/invitations/${id}/accept`, {}), onSuccess: () => { q.refetch(); qc.invalidateQueries({ queryKey: ["projects"] }); } });
+  const rows = q.data ?? [];
+  if (!rows.length && !q.isLoading) return null;
+  return <Card title="Team invitations">
+    {q.isLoading ? <Skeleton className="h-10" /> : <ul className="divide-y divide-white/[0.06]">{rows.map((i: any) => <li key={i.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+      <span className="min-w-0 flex-1"><span className="block truncate">You've been invited to <strong>{i.projectName ?? "a project"}</strong> as {i.role}</span><span className="block text-xs text-zinc-500">Expires {new Date(i.expiresAt).toLocaleDateString()}</span></span>
+      <Button size="sm" onClick={() => accept.mutate(i.id)} disabled={accept.isPending}>Accept invite</Button></li>)}</ul>}
+  </Card>;
+}
 
 function McpPanel() {
   const { user } = useAuth();
@@ -271,6 +350,8 @@ export function Settings() {
         <Button size="sm" onClick={() => decide.mutate({ id: a.id, ok: true })}><Icon name="check" className="h-3.5 w-3.5" />Approve</Button>
         <Button size="sm" variant="danger" onClick={() => decide.mutate({ id: a.id, ok: false })}>Reject</Button></li>)}</ul>
         : <p className="py-2 text-sm text-zinc-500">Nothing waiting. Agents will ask here before sensitive actions.</p>}</Card>
+    <NotificationsCard />
+    <InvitationsCard />
     <div className="grid gap-4 xl:grid-cols-2">
       <Card title="Token usage & cost">{metrics.isLoading ? <Skeleton className="h-16" /> : <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
         <div><p className="tnum text-xl font-bold">{metrics.data?.inputTokens ?? 0}</p><p className="text-[11px] text-zinc-500">Input tokens</p></div>

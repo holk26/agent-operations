@@ -169,6 +169,21 @@ Referencia completa: [api.md](api.md).
 | Tarea creada pero el agente nunca la recibe | Agente offline: el dispatch reintenta con backoff y la tarea queda en cola en PostgreSQL (outbox) — no se pierde durante caídas de Redis. Enciende el agente o cancela/reasigna el run. |
 | Un viewer no puede crear proyectos/tareas | Roles: `viewer` es solo lectura. Un admin promueve usuarios en **Settings**, o añádelos como miembros del proyecto con rol operator. |
 
+## Equipos e invitaciones
+
+Los proyectos tienen miembros con un **rol de proyecto**: `admin` (gestiona el equipo y todo),
+`operator` (crea/asigna/edita trabajo) o `viewer` (solo lectura — lo aplica la API,
+aunque el rol global de la cuenta sea superior). Los `admin` globales tienen acceso total.
+
+- **Gestionar un equipo:** página Projects → abre el panel **Team** de un proyecto: ves
+  miembros con emails y roles, cambias roles, quitas personas o invitas por email.
+- **Invitar por email:** si la persona ya tiene cuenta se une al instante; si no, recibes
+  un código de invitación único para compartir — se registra con ese email y acepta desde
+  **Settings → Team invitations** (o `POST /invitations/accept` con el código).
+- **My tasks:** interruptor en Tasks para ver solo lo asignado a ti. Las asignaciones a tu
+  nombre también crean una **notificación** (Settings → Notifications).
+- La primera cuenta registrada pasa a ser `admin` global; promociona a personas en Settings → Users.
+
 ## 9. Desarrollo y tests
 
 ```bash

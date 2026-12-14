@@ -30,6 +30,25 @@ export async function projectIdsForUser(ctx: Ctx, userId: string, role: string):
   const rows = await (ctx.db as any).select({ projectId: projectMembers.projectId }).from(projectMembers).where(eq(projectMembers.userId, userId));
   return rows.map((r: any) => r.projectId);
 }
+export async function projectRoleOf(ctx: Ctx, userId: string, projectId: string): Promise<string | null> {
+  const db: any = ctx.db;
+  const [m] = await db.select().from(projectMembers).where(eq(projectMembers.userId, userId));
+  const all = await db.select().from(projectMembers).where(eq(projectMembers.userId, userId));
+  const row = all.find((r: any) => r.projectId === projectId);
+  void m; return row?.role ?? null;
+}
+/** Global admins always pass. Otherwise the member's project role decides:
+ *  write = project admin/operator, manage = project admin. */
+export async function assertProjectWrite(ctx: Ctx, user: { id: string; role: string }, projectId: string) {
+  if (user.role === "admin") return;
+  const r = await projectRoleOf(ctx, user.id, projectId);
+  if (r !== "admin" && r !== "operator") { const e: any = new Error("Forbidden: project role viewer (or non-member) cannot modify this project"); e.statusCode = 403; throw e; }
+}
+export async function assertProjectAdmin(ctx: Ctx, user: { id: string; role: string }, projectId: string) {
+  if (user.role === "admin") return;
+  const r = await projectRoleOf(ctx, user.id, projectId);
+  if (r !== "admin") { const e: any = new Error("Forbidden: only project admins can manage members"); e.statusCode = 403; throw e; }
+}
 export async function assertProjectAccess(ctx: Ctx, user: { id: string; role: string }, projectId: string) {
   if (user.role === "admin") return;
   const [m] = await (ctx.db as any).select().from(projectMembers).where(eq(projectMembers.userId, user.id));

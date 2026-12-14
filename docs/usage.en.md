@@ -169,6 +169,21 @@ Full reference: [api.md](api.md).
 | Task created but agent never receives it | Agent offline: the dispatch retries with backoff and the task stays queued in PostgreSQL (outbox) — it is not lost during Redis outages. Bring the agent online or cancel/reassign the run. |
 | Viewer cannot create projects/tasks | Roles: `viewer` is read-only. An admin promotes users in **Settings**, or add them as project members with operator role. |
 
+## Teams & invitations
+
+Projects have members with a **project role**: `admin` (manage team + everything),
+`operator` (create/assign/edit work), or `viewer` (read-only — enforced by the API,
+even if their global account role is higher). Global `admin`s bypass project roles.
+
+- **Manage a team:** Projects page → open a project's **Team** panel: see members with
+  emails and roles, change roles, remove people, or invite by email.
+- **Invite by email:** if the person already has an account they join immediately;
+  otherwise you get a one-time invite code to share — they register with that email
+  and accept from **Settings → Team invitations** (or `POST /invitations/accept` with the code).
+- **My tasks:** toggle in Tasks to see only what is assigned to you. Assignments to you
+  also create a **notification** (Settings → Notifications).
+- The first account to register becomes global `admin`; promote people in Settings → Users.
+
 ## 9. Development & tests
 
 ```bash

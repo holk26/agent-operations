@@ -31,13 +31,13 @@ const NAV = [
   ["/activity", "Activity", "pulse"], ["/runs", "Runs", "play"], ["/projects", "Projects", "folder"], ["/settings", "Settings", "gear"],
 ] as const;
 const TITLES: Record<string, [string, string]> = {
-  "/": ["Overview", "Fleet, work and execution at a glance"],
-  "/agents": ["Agents", "Registered runtimes, health and credentials"],
-  "/tasks": ["Tasks", "Work items and their execution"],
-  "/activity": ["Activity", "Sequenced, auditable event timeline"],
-  "/runs": ["Runs", "Execution attempts, progress and cost"],
-  "/projects": ["Projects", "Group work and control access"],
-  "/settings": ["Settings", "Approvals, users, integrations and usage"],
+  "/": ["Overview", "What's happening across your agents and tasks"],
+  "/agents": ["Agents", "Programs on other computers that do work for you"],
+  "/tasks": ["Tasks", "Work you want done — by people or by agents"],
+  "/activity": ["Activity", "Everything that happened, in order"],
+  "/runs": ["Runs", "Each attempt by an agent to do a task"],
+  "/projects": ["Projects", "Groups of people and agents working together"],
+  "/settings": ["Settings", "Your team, approvals, integrations and usage"],
 };
 function Shell() {
   const { user, clear, token } = useAuth(); const [live, setLive] = useState(false);

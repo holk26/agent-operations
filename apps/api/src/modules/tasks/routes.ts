@@ -3,13 +3,13 @@ import { eq, and, desc } from "drizzle-orm";
 import { tasks, taskDependencies, taskComments, taskAttachments, agents, agentRuns, outboxEvents, notifications } from "@ao/database";
 import { CreateTaskInput, UpdateTaskInput, ProgressInput, CompleteInput, FailInput, assertTaskTransition, detectCycle } from "@ao/contracts";
 import type { Ctx } from "../../lib/context.js";
-import { emitEvent, audit, assertProjectAccess, projectIdsForUser } from "../../lib/context.js";
+import { emitEvent, audit, assertProjectAccess, assertProjectWrite, projectIdsForUser } from "../../lib/context.js";
 import { requireUser, requireRole, requireAgent, httpErr } from "../../lib/http.js";
 import { ackRun, progressRun, completeRun, failRun, blockedRun, approvalRequestedRun, cancelRunByUser } from "../runs/service.js";
 export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
   const db: any = ctx.db; const auth = [requireUser(ctx)];
   app.post("/tasks", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
-    const input = CreateTaskInput.parse(req.body); await assertProjectAccess(ctx, req.authUser!, input.projectId);
+    const input = CreateTaskInput.parse(req.body); await assertProjectWrite(ctx, req.authUser!, input.projectId);
     const [t] = await db.insert(tasks).values({ projectId: input.projectId, title: input.title, description: input.description ?? null, priority: input.priority, status: input.status ?? "inbox", dueAt: input.dueAt ? new Date(input.dueAt) : null, parentId: input.parentId ?? null, tags: input.tags, assigneeUserId: input.assigneeUserId ?? null, assigneeAgentId: null, approvalRequired: input.approvalRequired, createdBy: req.authUser!.id }).returning();
     await emitEvent(ctx, { type: "task.created", projectId: t.projectId, actor: { kind: "user", id: req.authUser!.id }, payload: { taskId: t.id, title: t.title } });
     if (input.assigneeAgentId) return assignToAgent(ctx, req.authUser!.id, t, input.assigneeAgentId);
@@ -30,7 +30,7 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
   });
   app.get("/tasks/:id", { preHandler: auth }, async (req) => { const t = await getTask(ctx, (req.params as any).id); await assertProjectAccess(ctx, req.authUser!, t.projectId); const subs = await db.select().from(tasks).where(eq(tasks.parentId, t.id)); const deps = await db.select().from(taskDependencies).where(eq(taskDependencies.taskId, t.id)); const runs = await db.select().from(agentRuns).where(eq(agentRuns.taskId, t.id)).orderBy(desc(agentRuns.createdAt)); return { ...t, subtasks: subs, dependencies: deps, runs }; });
   app.patch("/tasks/:id", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
-    const { id } = req.params as any; const input: any = UpdateTaskInput.parse(req.body); const t = await getTask(ctx, id); await assertProjectAccess(ctx, req.authUser!, t.projectId);
+    const { id } = req.params as any; const input: any = UpdateTaskInput.parse(req.body); const t = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t.projectId);
     if (input.version != null && input.version !== t.version) throw httpErr(409, "Stale task version (optimistic concurrency)");
     if (input.status && input.status !== t.status) assertTaskTransitionSafe(t.status, input.status);
     const patch: any = { updatedAt: new Date(), version: (t.version ?? 1) + 1 };
@@ -40,11 +40,11 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
     if (input.status && input.status !== t.status) await emitEvent(ctx, { type: "task.status_changed", projectId: t.projectId, actor: { kind: "user", id: req.authUser!.id }, payload: { taskId: id, from: t.status, to: input.status } });
     return u;
   });
-  app.delete("/tasks/:id", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; await db.update(tasks).set({ deletedAt: new Date() }).where(eq(tasks.id, id)); return { ok: true }; });
+  app.delete("/tasks/:id", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; const t = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t.projectId); await db.update(tasks).set({ deletedAt: new Date() }).where(eq(tasks.id, id)); return { ok: true }; });
   app.post("/tasks/:id/assign", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
-    const { id } = req.params as any; const b = req.body as any; const t = await getTask(ctx, id); await assertProjectAccess(ctx, req.authUser!, t.projectId);
+    const { id } = req.params as any; const b = req.body as any; const t = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t.projectId);
     if (b.agentId) return assignToAgent(ctx, req.authUser!.id, t, b.agentId);
-    if (b.userId) { const [u] = await db.update(tasks).set({ assigneeUserId: b.userId, assigneeAgentId: null, version: (t.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, id)).returning(); await emitEvent(ctx, { type: "task.assigned", projectId: t.projectId, actor: { kind: "user", id: req.authUser!.id }, payload: { taskId: id, userId: b.userId } }); return u; }
+    if (b.userId) { const [u] = await db.update(tasks).set({ assigneeUserId: b.userId, assigneeAgentId: null, version: (t.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, id)).returning(); await db.insert(notifications).values({ userId: b.userId, projectId: t.projectId, type: "task.assigned", title: "Task assigned to you", body: t.title, taskId: t.id }).catch(() => {}); await emitEvent(ctx, { type: "task.assigned", projectId: t.projectId, actor: { kind: "user", id: req.authUser!.id }, payload: { taskId: id, userId: b.userId } }); return u; }
     throw httpErr(400, "agentId or userId required");
   });
   app.post("/tasks/:id/cancel", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
@@ -63,7 +63,7 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
   // Subtasks / dependencies / comments / attachments
   app.get("/tasks/:id/subtasks", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(tasks).where(eq(tasks.parentId, id)); });
   app.post("/tasks/:id/dependencies", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => {
-    const { id } = req.params as any; const depId = (req.body as any).dependsOnTaskId ?? (req.body as any).dependencyId;
+    const { id } = req.params as any; const depId = (req.body as any).dependsOnTaskId ?? (req.body as any).dependencyId; const depTask0 = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, depTask0.projectId);
     if (!depId) throw httpErr(400, "dependsOnTaskId required");
     if (id === depId) throw httpErr(400, "Task cannot depend on itself");
     const [depTask] = await db.select().from(tasks).where(eq(tasks.id, depId)); if (!depTask || depTask.deletedAt) throw httpErr(404, "Dependency task not found");
@@ -72,15 +72,15 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
     const [d] = await db.insert(taskDependencies).values({ taskId: id, dependsOnTaskId: depId }).returning(); return d;
   });
   app.get("/tasks/:id/dependencies", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(taskDependencies).where(eq(taskDependencies.taskId, id)); });
-  app.delete("/tasks/:id/dependencies/:depId", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id, depId } = req.params as any; await db.delete(taskDependencies).where(and(eq(taskDependencies.taskId, id), eq(taskDependencies.dependsOnTaskId, depId))); return { ok: true }; });
+  app.delete("/tasks/:id/dependencies/:depId", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id, depId } = req.params as any; const t0 = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t0.projectId); await db.delete(taskDependencies).where(and(eq(taskDependencies.taskId, id), eq(taskDependencies.dependsOnTaskId, depId))); return { ok: true }; });
   app.get("/tasks/:id/comments", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(taskComments).where(eq(taskComments.taskId, id)).orderBy(desc(taskComments.createdAt)); });
-  app.post("/tasks/:id/comments", { preHandler: auth }, async (req) => { const { id } = req.params as any; const [c] = await db.insert(taskComments).values({ taskId: id, authorUserId: req.authUser!.id, body: (req.body as any).body }).returning(); return c; });
+  app.post("/tasks/:id/comments", { preHandler: auth }, async (req) => { const { id } = req.params as any; const t0 = await getTask(ctx, id); await assertProjectAccess(ctx, req.authUser!, t0.projectId); const [c] = await db.insert(taskComments).values({ taskId: id, authorUserId: req.authUser!.id, body: (req.body as any).body }).returning(); return c; });
   app.get("/tasks/:id/attachments", { preHandler: auth }, async (req) => { const { id } = req.params as any; return db.select().from(taskAttachments).where(eq(taskAttachments.taskId, id)); });
-  app.post("/tasks/:id/attachments", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; const b = req.body as any; const [a] = await db.insert(taskAttachments).values({ taskId: id, name: b.name, url: b.url, mimeType: b.mimeType ?? null, sizeBytes: b.sizeBytes ?? null, createdBy: req.authUser!.id }).returning(); return a; });
+  app.post("/tasks/:id/attachments", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const { id } = req.params as any; const t0 = await getTask(ctx, id); await assertProjectWrite(ctx, req.authUser!, t0.projectId); const b = req.body as any; const [a] = await db.insert(taskAttachments).values({ taskId: id, name: b.name, url: b.url, mimeType: b.mimeType ?? null, sizeBytes: b.sizeBytes ?? null, createdBy: req.authUser!.id }).returning(); return a; });
   // Runs (user-facing)
   app.get("/runs", { preHandler: auth }, async (req) => { const q = req.query as any; let rows = await db.select().from(agentRuns).orderBy(desc(agentRuns.createdAt)); if (q.status) rows = rows.filter((r: any) => r.status === q.status); if (q.taskId) rows = rows.filter((r: any) => r.taskId === q.taskId); if (q.agentId) rows = rows.filter((r: any) => r.agentId === q.agentId); return rows; });
   app.get("/runs/:id", { preHandler: auth }, async (req) => { const [r] = await db.select().from(agentRuns).where(eq(agentRuns.id, (req.params as any).id)); if (!r) throw httpErr(404, "Run not found"); return r; });
-  app.post("/runs/:id/cancel", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => cancelRunByUser(ctx, req.authUser!.id, (req.params as any).id));
+  app.post("/runs/:id/cancel", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => { const [r] = await db.select().from(agentRuns).where(eq(agentRuns.id, (req.params as any).id)); if (!r) throw httpErr(404, "Run not found"); const [tk] = await db.select().from(tasks).where(eq(tasks.id, r.taskId)); if (tk) await assertProjectWrite(ctx, req.authUser!, tk.projectId); return cancelRunByUser(ctx, req.authUser!.id, (req.params as any).id); });
   // Agent REST reporting (agent-token auth, run ownership enforced in service)
   const agent = async (req: any) => requireAgent(ctx, req);
   app.get("/agent/runs", async (req) => { const agentId = await agent(req); const q = req.query as any; let rows = await db.select().from(agentRuns).where(eq(agentRuns.agentId, agentId)).orderBy(desc(agentRuns.createdAt)); if (q.status) rows = rows.filter((r: any) => r.status === q.status); return rows; });
