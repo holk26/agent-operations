@@ -83,6 +83,8 @@ export async function registerTasks(app: FastifyInstance, ctx: Ctx) {
   app.post("/runs/:id/cancel", { preHandler: [...auth, requireRole("admin", "operator")] }, async (req) => cancelRunByUser(ctx, req.authUser!.id, (req.params as any).id));
   // Agent REST reporting (agent-token auth, run ownership enforced in service)
   const agent = async (req: any) => requireAgent(ctx, req);
+  app.get("/agent/runs", async (req) => { const agentId = await agent(req); const q = req.query as any; let rows = await db.select().from(agentRuns).where(eq(agentRuns.agentId, agentId)).orderBy(desc(agentRuns.createdAt)); if (q.status) rows = rows.filter((r: any) => r.status === q.status); return rows; });
+  app.get("/agent/runs/:id", async (req) => { const agentId = await agent(req); const [r] = await db.select().from(agentRuns).where(eq(agentRuns.id, (req.params as any).id)); if (!r) throw httpErr(404, "Run not found"); if (r.agentId !== agentId) throw httpErr(403, "Run belongs to another agent"); return r; });
   app.post("/agent/runs/:id/ack", async (req) => ackRun(ctx, await agent(req), (req.params as any).id));
   app.post("/agent/runs/:id/progress", async (req) => { const b = ProgressInput.parse(req.body); return progressRun(ctx, await agent(req), (req.params as any).id, b.progress, b.message ?? undefined, b.tokenUsage ?? undefined); });
   app.post("/agent/runs/:id/complete", async (req) => { const b = CompleteInput.parse(req.body); return completeRun(ctx, await agent(req), (req.params as any).id, b.resultSummary, b.tokenUsage ?? undefined, b.output); });
