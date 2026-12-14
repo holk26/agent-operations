@@ -454,7 +454,7 @@ Prepare the repository for public adoption.
 
 Include:
 
-- MIT license.
+- AGPL-3.0 license.
 - README.
 - CONTRIBUTING.md.
 - CODE_OF_CONDUCT.md.

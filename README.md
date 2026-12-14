@@ -2,7 +2,7 @@
 
 Self-hosted, open-source **control plane for autonomous AI agents**: register agents on any machine, assign tasks, watch executions in real time, approve sensitive actions, and audit everything. Runtime-agnostic — agents connect **outbound** with per-agent credentials; no agent machine is exposed to the internet and there is no remote shell.
 
-![stack](https://img.shields.io/badge/TypeScript-strict-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![stack](https://img.shields.io/badge/TypeScript-strict-blue) ![license](https://img.shields.io/badge/license-AGPL--3.0-green)
 
 ## Highlights
 
@@ -75,4 +75,4 @@ pnpm check              # typecheck + tests + build
 
 ## Open source
 
-MIT licensed. Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+AGPL-3.0 licensed. Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
