@@ -28,4 +28,4 @@ Requirements: Node ≥ 20, pnpm 11, PostgreSQL, Redis (or `DATABASE_URL=pglite:/
 - Never log secrets; agent tokens are shown once and stored hashed.
 - Security-sensitive changes (auth, credentials, approvals, dispatch) need tests and a note in the PR description.
 
-By contributing you agree your work is MIT-licensed under this project.
+By contributing you agree your work is licensed under AGPL-3.0, the license of this project.
