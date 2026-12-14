@@ -1,96 +1,250 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, Badge, statusTone } from "@ao/ui";
+import { Avatar, Badge, Button, Card, EmptyState, Progress, Skeleton, shortId, statusTone, timeAgo } from "@ao/ui";
 import { api, post, patch } from "./lib/store";
-const Stat = ({ label, value }: any) => <Card><div className="text-3xl font-bold">{value}</div><div className="text-xs text-zinc-400">{label}</div></Card>;
+import { Icon } from "./components/icons";
+
+function Loading({ rows = 3 }: { rows?: number }) { return <div className="space-y-3">{Array.from({ length: rows }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>; }
+function QueryError({ error }: { error: unknown }) { return <p role="alert" className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">{(error as Error).message}</p>; }
+function Stat({ label, value, icon, accent }: { label: string; value: number | string; icon: string; accent?: string }) {
+  return <Card className="!p-4"><div className="flex items-start justify-between"><div><div className="tnum text-[26px] font-bold leading-none">{value}</div><div className="mt-1.5 text-xs text-zinc-500">{label}</div></div>
+    <span className={`rounded-lg p-2 ${accent ?? "bg-white/[0.06] text-zinc-300"}`}><Icon name={icon as never} className="h-4 w-4" /></span></div></Card>;
+}
+const eventDot = (t: string) => t.startsWith("agent.") ? "bg-sky-400" : t.startsWith("approval") ? "bg-violet-400" : t.includes("failed") ? "bg-red-400" : t.includes("completed") ? "bg-emerald-400" : "bg-zinc-500";
+
 export function Overview() {
   const o = useQuery({ queryKey: ["overview"], queryFn: () => api("/overview"), refetchInterval: 5000 });
   const ev = useQuery({ queryKey: ["events"], queryFn: () => api("/events?limit=30"), refetchInterval: 5000 });
-  if (o.isLoading) return <p>Loading…</p>; if (o.error) return <p className="text-red-400">{(o.error as Error).message}</p>;
-  const d = o.data;
-  return <div className="space-y-4"><div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-    <Stat label="Total agents" value={d.totalAgents} /><Stat label="Online" value={d.onlineAgents} /><Stat label="Working" value={d.workingAgents} /><Stat label="Idle" value={d.idleAgents} /><Stat label="Offline" value={d.offlineAgents} /><Stat label="Active tasks" value={d.activeTasks} /><Stat label="Failed runs" value={d.failedRuns} /></div>
-    <Card title="Recent activity"><ul className="space-y-1 text-sm">{(ev.data ?? []).slice().reverse().map((e: any) => <li key={e.id} className="flex gap-2"><Badge tone="zinc">{e.type}</Badge><span className="text-zinc-400">{new Date(e.occurredAt).toLocaleTimeString()}</span><span>{e.payload?.message ?? e.payload?.title ?? JSON.stringify(e.payload).slice(0, 120)}</span></li>)}</ul></Card></div>;
+  if (o.isLoading) return <Loading rows={4} />; if (o.error) return <QueryError error={o.error} />;
+  const d = o.data; const totalTasks = Math.max(1, Object.values(d.byTaskStatus ?? {}).reduce((a: number, b: any) => a + Number(b), 0));
+  return <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <Stat label="Total agents" value={d.totalAgents} icon="cpu" />
+      <Stat label="Online" value={d.onlineAgents} icon="check" accent="bg-emerald-500/15 text-emerald-300" />
+      <Stat label="Working" value={d.workingAgents} icon="zap" accent="bg-amber-500/15 text-amber-300" />
+      <Stat label="Idle" value={d.idleAgents} icon="clock" />
+      <Stat label="Offline" value={d.offlineAgents} icon="x" accent="bg-red-500/15 text-red-300" />
+      <Stat label="Active tasks" value={d.activeTasks} icon="kanban" accent="bg-sky-500/15 text-sky-300" />
+      <Stat label="Failed runs" value={d.failedRuns} icon="alert" accent="bg-red-500/15 text-red-300" />
+    </div>
+    <div className="grid gap-4 xl:grid-cols-5">
+      <Card title="Tasks by status" className="xl:col-span-2"><div className="space-y-2.5">
+        {Object.entries(d.byTaskStatus ?? {}).map(([s, n]: any) => <div key={s} className="flex items-center gap-3 text-sm">
+          <span className="w-24 shrink-0 capitalize text-zinc-400">{s.replace("_", " ")}</span>
+          <Progress value={(Number(n) / totalTasks) * 100} tone={s === "completed" ? "bg-emerald-400" : s === "blocked" ? "bg-red-400" : s === "in_progress" ? "bg-amber-400" : "bg-zinc-500"} />
+          <span className="tnum w-8 text-right text-zinc-300">{n}</span></div>)}
+        {!(d.activeTasks || d.failedRuns) && <p className="text-sm text-zinc-500">No tasks yet — create one in Tasks.</p>}
+      </div></Card>
+      <Card title="Recent activity" className="xl:col-span-3">
+        {ev.isLoading ? <Skeleton className="h-40" /> : !(ev.data ?? []).length ? <EmptyState title="No activity yet" hint="Events from agents and tasks will stream here in real time." /> :
+        <ul className="space-y-1">{(ev.data ?? []).slice().reverse().slice(0, 12).map((e: any) => <li key={e.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-white/[0.03]">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${eventDot(e.type)}`} />
+          <Badge>{e.type}</Badge>
+          <span className="min-w-0 flex-1 truncate text-zinc-400">{e.payload?.message ?? e.payload?.title ?? e.payload?.resultSummary ?? ""}</span>
+          <span className="shrink-0 text-xs text-zinc-600">{timeAgo(e.occurredAt)}</span></li>)}</ul>}
+      </Card>
+    </div>
+  </div>;
 }
+
 export function Agents() {
   const qc = useQueryClient(); const q = useQuery({ queryKey: ["agents"], queryFn: () => api("/agents"), refetchInterval: 5000 });
-  const [form, setForm] = useState({ name: "", runtimeType: "generic", capabilities: "code, shell-safe-tools" }); const [token, setToken] = useState("");
-  const create = useMutation({ mutationFn: () => post("/agents", { name: form.name, runtimeType: form.runtimeType, capabilities: form.capabilities.split(",").map((s) => s.trim()).filter(Boolean) }), onSuccess: (r: any) => { setToken(r.token); qc.invalidateQueries({ queryKey: ["agents"] }); } });
+  const [form, setForm] = useState({ name: "", runtimeType: "generic", capabilities: "code" }); const [token, setToken] = useState("");
+  const create = useMutation({ mutationFn: () => post("/agents", { name: form.name, runtimeType: form.runtimeType, capabilities: form.capabilities.split(",").map((s) => s.trim()).filter(Boolean) }), onSuccess: (r: any) => { setToken(r.token); setForm({ ...form, name: "" }); qc.invalidateQueries({ queryKey: ["agents"] }); } });
   const rotate = useMutation({ mutationFn: (id: string) => post(`/agents/${id}/credentials/rotate`), onSuccess: (r: any) => setToken(r.token) });
-  return <div className="space-y-4"><Card title="Register agent"><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-    <input required placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Agent name" />
-    <select value={form.runtimeType} onChange={(e) => setForm({ ...form, runtimeType: e.target.value })} aria-label="Runtime"><option>generic</option><option>hermes</option><option>claude-code</option><option>custom</option></select>
-    <input placeholder="capabilities, comma separated" value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} aria-label="Capabilities" />
-    <Button type="submit">Register</Button></form>{token && <p className="mt-2 break-all rounded bg-black/40 p-2 text-emerald-300">Agent token (shown once): {token}</p>}</Card>
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((a: any) => <Card key={a.id} title={a.name}><div className="space-y-1 text-sm">
-      <div className="flex gap-2"><Badge tone={statusTone(a.status)}>{a.status}</Badge><Badge>{a.runtimeType}</Badge></div>
-      <p className="text-zinc-400">Heartbeat: {a.lastHeartbeatAt ? new Date(a.lastHeartbeatAt).toLocaleString() : "never"} · v{a.version ?? "?"}</p>
-      <p>Capabilities: {(a.capabilities ?? []).join(", ") || "—"}</p>
-      <p>Current: {a.currentRun ? `${a.currentRun.status} (${a.currentRun.progress}%)` : "—"}</p>
-      <Button variant="ghost" onClick={() => rotate.mutate(a.id)}>Rotate credential</Button></div></Card>)}</div></div>;
+  return <div className="space-y-4">
+    <Card title="Register agent" action={false as never}><form className="grid gap-3 sm:grid-cols-[1fr_12rem_1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+      <label>Name<input className="mt-1.5" required placeholder="worker-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Agent name" /></label>
+      <label>Runtime<select className="mt-1.5" value={form.runtimeType} onChange={(e) => setForm({ ...form, runtimeType: e.target.value })} aria-label="Runtime"><option>generic</option><option>hermes</option><option>claude-code</option><option>custom</option></select></label>
+      <label>Capabilities<input className="mt-1.5" placeholder="code, tools" value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} aria-label="Capabilities" /></label>
+      <Button type="submit" disabled={create.isPending} className="w-full sm:w-auto"><Icon name="plus" className="h-4 w-4" />Register</Button></form>
+      {token && <div className="mt-3 flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 sm:flex-row sm:items-center"><p className="min-w-0 flex-1 break-all font-mono text-xs text-emerald-200">Agent token (shown once): {token}</p>
+        <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(token)}>Copy</Button></div>}
+      {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
+    {q.isLoading ? <Loading /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No agents registered" hint="Register an agent above, then run the SDK on its machine: CONTROL_PLANE_URL=… AGENT_TOKEN=… pnpm --filter @ao/example-agent start" /> :
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((a: any) => <Card key={a.id} className="!p-0 overflow-hidden">
+      <div className="flex items-center gap-3 p-4 pb-3"><span className="relative"><Avatar name={a.name} /><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-zinc-900 ${a.status === "online" || a.status === "working" ? "bg-emerald-400" : a.status === "idle" ? "bg-amber-400" : "bg-red-400"}`} /></span>
+        <div className="min-w-0 flex-1"><p className="truncate font-semibold">{a.name}</p><p className="truncate text-xs text-zinc-500">{a.host ?? a.environment ?? "—"}{a.version ? ` · v${a.version}` : ""}</p></div>
+        <Badge tone={statusTone(a.status)} dot>{a.status}</Badge></div>
+      <div className="space-y-2.5 px-4 pb-4 text-sm">
+        <div className="flex items-center justify-between text-xs text-zinc-500"><span>Runtime</span><span className="font-mono text-zinc-300">{a.runtimeType}</span></div>
+        <div className="flex items-center justify-between text-xs text-zinc-500"><span>Last heartbeat</span><span className="text-zinc-300">{timeAgo(a.lastHeartbeatAt)}</span></div>
+        <div className="flex flex-wrap gap-1">{(a.capabilities ?? []).length ? a.capabilities.map((c: string) => <Badge key={c} tone="blue">{c}</Badge>) : <span className="text-xs text-zinc-600">No declared capabilities</span>}</div>
+        {a.currentRun ? <div><div className="mb-1 flex justify-between text-xs"><span className="text-zinc-400">Current run · {a.currentRun.status}</span><span className="tnum text-zinc-300">{a.currentRun.progress}%</span></div><Progress value={a.currentRun.progress} /></div>
+          : <p className="text-xs text-zinc-600">Idle — no active run</p>}
+        <div className="flex gap-2 pt-1"><Button size="sm" variant="outline" onClick={() => rotate.mutate(a.id)}>Rotate credential</Button></div>
+      </div></Card>)}</div>}
+  </div>;
 }
-const STATUSES = ["inbox", "backlog", "todo", "in_progress", "blocked", "in_review", "completed", "cancelled"];
+
+const STATUSES = ["inbox", "backlog", "todo", "in_progress", "blocked", "in_review", "completed", "cancelled"] as const;
+const STATUS_DOT: Record<string, string> = { inbox: "bg-zinc-400", backlog: "bg-zinc-500", todo: "bg-sky-400", in_progress: "bg-amber-400", blocked: "bg-red-400", in_review: "bg-violet-400", completed: "bg-emerald-400", cancelled: "bg-zinc-600" };
+
 export function Tasks() {
   const qc = useQueryClient(); const [view, setView] = useState<"kanban" | "list">("kanban"); const [selected, setSelected] = useState("");
+  const [dragId, setDragId] = useState(""); const [overCol, setOverCol] = useState("");
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") });
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api("/agents") });
   const tasks = useQuery({ queryKey: ["tasks"], queryFn: () => api("/tasks"), refetchInterval: 5000 });
   const [form, setForm] = useState({ title: "", priority: "medium", projectId: "" });
   useEffect(() => { if (!form.projectId && projects.data?.[0]) setForm((f) => ({ ...f, projectId: projects.data[0].id })); }, [projects.data]);
-  const create = useMutation({ mutationFn: () => post("/tasks", { ...form, projectId: form.projectId }), onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }) });
-  const move = useMutation({ mutationFn: ({ id, status }: any) => patch(`/tasks/${id}`, { status }), onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }) });
+  const create = useMutation({ mutationFn: () => post("/tasks", { ...form, projectId: form.projectId }), onSuccess: () => { setForm({ ...form, title: "" }); qc.invalidateQueries({ queryKey: ["tasks"] }); } });
+  const move = useMutation({ mutationFn: ({ id, status }: any) => patch(`/tasks/${id}`, { status }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["tasks"] }); qc.invalidateQueries({ queryKey: ["task", selected] }); } });
   const detail = useQuery({ queryKey: ["task", selected], queryFn: () => api(`/tasks/${selected}`), enabled: !!selected });
   const [comment, setComment] = useState(""); const [agentId, setAgentId] = useState("");
   const assign = useMutation({ mutationFn: () => post(`/tasks/${selected}/assign`, { agentId }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["tasks"] }); qc.invalidateQueries({ queryKey: ["task", selected] }); } });
-  const addComment = useMutation({ mutationFn: () => post(`/tasks/${selected}/comments`, { body: comment }), onSuccess: () => { setComment(""); qc.invalidateQueries({ queryKey: ["task", selected] }); } });
+  const commentsQ = useQuery({ queryKey: ["task-comments", selected], queryFn: () => api(`/tasks/${selected}/comments`), enabled: !!selected });
+  const addComment = useMutation({ mutationFn: () => post(`/tasks/${selected}/comments`, { body: comment }), onSuccess: () => { setComment(""); qc.invalidateQueries({ queryKey: ["task-comments", selected] }); } });
   const all = tasks.data ?? [];
-  const card = (t: any) => <button key={t.id} onClick={() => setSelected(t.id)} className="w-full rounded-xl border border-white/10 bg-zinc-900 p-3 text-left hover:border-emerald-400/50"><div className="text-sm font-medium">{t.title}</div><div className="mt-1 flex gap-1"><Badge tone={t.priority === "urgent" || t.priority === "high" ? "red" : "zinc"}>{t.priority}</Badge>{t.assigneeAgentId && <Badge tone="blue">agent</Badge>}{t.approvalRequired && <Badge tone="amber">approval</Badge>}</div>{t.dueAt && <div className="text-xs text-zinc-500">due {new Date(t.dueAt).toLocaleDateString()}</div>}</button>;
-  return <div className="space-y-4"><Card title="New task"><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-    <input required placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} aria-label="Task title" />
-    <select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} aria-label="Project">{(projects.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-    <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} aria-label="Priority"><option>low</option><option>medium</option><option>high</option><option>urgent</option></select>
-    <Button type="submit">Create</Button></form></Card>
-    <div className="flex gap-2"><Button variant={view === "kanban" ? "primary" : "ghost"} onClick={() => setView("kanban")}>Kanban</Button><Button variant={view === "list" ? "primary" : "ghost"} onClick={() => setView("list")}>List</Button></div>
-    {view === "kanban" ? <div className="flex gap-3 overflow-x-auto pb-2">{STATUSES.map((s) => <div key={s} className="min-w-56 flex-1 space-y-2"><h4 className="text-xs font-semibold uppercase text-zinc-400">{s.replace("_", " ")} ({all.filter((t: any) => t.status === s).length})</h4>{all.filter((t: any) => t.status === s).map(card)}</div>)}</div>
-      : <div className="space-y-2">{all.map(card)}</div>}
-    {selected && detail.data && <Card title={detail.data.title}><div className="space-y-3 text-sm">
-      <p className="text-zinc-400">{detail.data.description ?? "No description"} · status <Badge tone={statusTone(detail.data.status)}>{detail.data.status}</Badge></p>
-      <div className="flex flex-wrap gap-2">{STATUSES.filter((s) => s !== detail.data.status).map((s) => <Button key={s} variant="ghost" onClick={() => move.mutate({ id: selected, status: s })}>→ {s.replace("_", " ")}</Button>)}</div>
-      <div className="flex gap-2"><select value={agentId} onChange={(e) => setAgentId(e.target.value)} aria-label="Agent"><option value="">Select agent…</option>{(agents.data ?? []).map((a: any) => <option key={a.id} value={a.id}>{a.name} ({a.status})</option>)}</select><Button disabled={!agentId || assign.isPending} onClick={() => assign.mutate()}>Assign & dispatch</Button></div>
-      <div><h5 className="font-medium">Subtasks ({detail.data.subtasks?.length ?? 0})</h5>{(detail.data.subtasks ?? []).map((s: any) => <p key={s.id}>• {s.title} <Badge>{s.status}</Badge></p>)}</div>
-      <div><h5 className="font-medium">Runs</h5>{(detail.data.runs ?? []).map((r: any) => <p key={r.id}>{r.status} · {r.progress}% {r.error ? `· ${r.error}` : ""}</p>)}</div>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addComment.mutate(); }}><input className="flex-1" placeholder="Comment…" value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" /><Button type="submit">Comment</Button></form>
-      <Button variant="ghost" onClick={() => setSelected("")}>Close</Button></div></Card>}
+  const close = () => { setSelected(""); setAgentId(""); };
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") close(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
+  const canMove = (from: string, to: string) => from !== to;
+  const taskCard = (t: any) => <article key={t.id} draggable onDragStart={(e) => { setDragId(t.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDragId(""); setOverCol(""); }}
+    onClick={() => setSelected(t.id)} className={`w-full cursor-grab rounded-xl border border-white/[0.08] bg-zinc-900 p-3 text-left shadow-sm transition hover:border-emerald-400/40 active:cursor-grabbing ${dragId === t.id ? "opacity-40" : ""}`} role="button" tabIndex={0} aria-label={`Open task ${t.title}`} onKeyDown={(e) => { if (e.key === "Enter") setSelected(t.id); }}>
+    <p className="text-sm font-medium leading-snug">{t.title}</p>
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <Badge tone={t.priority === "urgent" || t.priority === "high" ? "red" : t.priority === "low" ? "zinc" : "amber"}>{t.priority}</Badge>
+      {t.assigneeAgentId && <Badge tone="blue">agent</Badge>}{t.assigneeUserId && <Badge tone="violet">mine</Badge>}{t.approvalRequired && <Badge tone="amber">approval</Badge>}
+      {t.dueAt && <span className="ml-auto text-[11px] text-zinc-500">due {new Date(t.dueAt).toLocaleDateString()}</span>}
+    </div></article>;
+
+  return <div className="space-y-4">
+    <Card title="New task"><form className="grid gap-3 sm:grid-cols-[1fr_11rem_10rem_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+      <label>Title<input className="mt-1.5" required placeholder="What needs doing?" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} aria-label="Task title" /></label>
+      <label>Project<select className="mt-1.5" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} aria-label="Project">{(projects.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      <label>Priority<select className="mt-1.5" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} aria-label="Priority"><option>low</option><option>medium</option><option>high</option><option>urgent</option></select></label>
+      <Button type="submit" disabled={create.isPending || !form.projectId} className="w-full sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form>
+      {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
+
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks · drag cards between columns</p>
+      <div className="flex rounded-xl border border-white/10 bg-zinc-900/80 p-1" role="tablist" aria-label="Task view">
+        {(["kanban", "list"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-sm capitalize ${view === v ? "bg-white/10 font-semibold text-white" : "text-zinc-400 hover:text-zinc-200"}`}>{v}</button>)}
+      </div></div>
+
+    {tasks.isLoading ? <Loading rows={2} /> : tasks.error ? <QueryError error={tasks.error} /> : !all.length ? <EmptyState title="No tasks yet" hint="Create your first task above, then assign it to an agent." /> :
+    view === "kanban" ? <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">{STATUSES.map((s) => {
+      const items = all.filter((t: any) => t.status === s);
+      return <section key={s} className={`min-w-[17rem] flex-1 snap-start rounded-2xl border p-2.5 transition-colors ${overCol === s ? "border-emerald-400/50 bg-emerald-500/[0.06]" : "border-white/[0.07] bg-zinc-900/50"}`}
+        onDragOver={(e) => { e.preventDefault(); setOverCol(s); }} onDragLeave={() => setOverCol("")}
+        onDrop={(e) => { e.preventDefault(); setOverCol(""); const from = all.find((t: any) => t.id === dragId); if (from && canMove(from.status, s)) move.mutate({ id: dragId, status: s }); setDragId(""); }}>
+        <h4 className="mb-2.5 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-400"><span className={`h-2 w-2 rounded-full ${STATUS_DOT[s]}`} />{s.replace("_", " ")}<span className="tnum ml-auto rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-zinc-400">{items.length}</span></h4>
+        <div className="space-y-2">{items.map(taskCard)}{!items.length && <p className="px-1 py-3 text-center text-xs text-zinc-600">Drop tasks here</p>}</div></section>; })}</div>
+      : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{all.map(taskCard)}</div>}
+
+    {/* Task detail drawer */}
+    {selected && <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Task details">
+      <div className="fade-in absolute inset-0 bg-black/55" onClick={close} />
+      <aside className="drawer-in absolute inset-y-0 right-0 flex w-full flex-col border-l border-white/10 bg-zinc-950 shadow-2xl sm:max-w-[26rem]">
+        <header className="flex items-start gap-3 border-b border-white/[0.07] px-5 py-4">
+          <div className="min-w-0 flex-1">{detail.isLoading ? <Skeleton className="h-5 w-3/4" /> : <><h2 className="text-base font-bold leading-snug">{detail.data?.title}</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">{detail.data && <><Badge tone={statusTone(detail.data.status)} dot>{detail.data.status.replace("_", " ")}</Badge><Badge>{detail.data.priority}</Badge><span className="font-mono">{shortId(detail.data.id)}</span></>}</p></>}
+          </div><button onClick={close} className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06] hover:text-white" aria-label="Close details"><Icon name="x" className="h-5 w-5" /></button>
+        </header>
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {detail.isLoading ? <Loading rows={3} /> : detail.error ? <QueryError error={detail.error} /> : detail.data && <>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{detail.data.description ?? "No description."}</p>
+            <section><h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">Move to</h3>
+              <div className="flex flex-wrap gap-1.5">{STATUSES.filter((s) => s !== detail.data.status).map((s) => <Button key={s} size="sm" variant="ghost" className="capitalize" onClick={() => move.mutate({ id: selected, status: s })}>{s.replace("_", " ")}</Button>)}</div>
+              {move.error && <p className="mt-2 text-xs text-red-300">{(move.error as Error).message}</p>}</section>
+            <section><h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">Assign to agent</h3>
+              <div className="flex gap-2"><select value={agentId} onChange={(e) => setAgentId(e.target.value)} aria-label="Agent" className="min-w-0 flex-1"><option value="">Select agent…</option>{(agents.data ?? []).map((a: any) => <option key={a.id} value={a.id}>{a.name} ({a.status})</option>)}</select>
+              <Button disabled={!agentId || assign.isPending} onClick={() => assign.mutate()} className="shrink-0 whitespace-nowrap">Assign & dispatch</Button></div>
+              {assign.error && <p className="mt-2 text-xs text-red-300">{(assign.error as Error).message}</p>}</section>
+            <section><h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">Subtasks ({detail.data.subtasks?.length ?? 0})</h3>
+              {(detail.data.subtasks ?? []).length ? <ul className="space-y-1.5">{detail.data.subtasks.map((s: any) => <li key={s.id}><button onClick={() => setSelected(s.id)} className="flex w-full items-center gap-2 rounded-lg border border-white/[0.07] bg-zinc-900/70 px-3 py-2 text-left text-sm hover:border-emerald-400/40"><span className="min-w-0 flex-1 truncate">{s.title}</span><Badge tone={statusTone(s.status)}>{s.status}</Badge></button></li>)}</ul> : <p className="text-sm text-zinc-600">None.</p>}</section>
+            <section><h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">Runs ({detail.data.runs?.length ?? 0})</h3>
+              {(detail.data.runs ?? []).length ? <ul className="space-y-2">{detail.data.runs.map((r: any) => <li key={r.id} className="rounded-lg border border-white/[0.07] bg-zinc-900/70 px-3 py-2.5 text-sm">
+                <div className="flex items-center gap-2"><Badge tone={statusTone(r.status)} dot>{r.status}</Badge><span className="tnum text-xs text-zinc-500">{r.progress}%</span><span className="ml-auto text-[11px] text-zinc-600">{timeAgo(r.createdAt)}</span></div>
+                <div className="mt-2"><Progress value={r.progress} /></div>
+                {r.error && <p className="mt-1.5 truncate text-xs text-red-300" title={r.error}>{r.error}</p>}{r.resultSummary && <p className="mt-1.5 truncate text-xs text-zinc-400" title={r.resultSummary}>{r.resultSummary}</p>}</li>)}</ul> : <p className="text-sm text-zinc-600">No executions yet.</p>}</section>
+            <section><h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">Comments ({commentsQ.data?.length ?? 0})</h3>
+              <ul className="mb-3 space-y-2">{(commentsQ.data ?? []).map((c: any) => <li key={c.id} className="rounded-lg border border-white/[0.07] bg-zinc-900/70 px-3 py-2 text-sm"><p className="whitespace-pre-wrap">{c.body}</p><p className="mt-1 text-[11px] text-zinc-600">{timeAgo(c.createdAt)}{c.authorAgentId ? " · agent" : ""}</p></li>)}</ul>
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (comment.trim()) addComment.mutate(); }}><input className="min-w-0 flex-1" placeholder="Add a comment…" value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" /><Button type="submit" disabled={!comment.trim()}>Comment</Button></form></section>
+          </>}
+        </div>
+      </aside></div>}
   </div>;
 }
+
 export function Activity() {
   const [type, setType] = useState(""); const ev = useQuery({ queryKey: ["events", type], queryFn: () => api(`/events?limit=200${type ? `&type=${type}` : ""}`), refetchInterval: 4000 });
-  return <Card title="Activity timeline"><div className="mb-3 flex gap-2"><select value={type} onChange={(e) => setType(e.target.value)} aria-label="Event type filter"><option value="">All types</option>{["agent.connected", "agent.disconnected", "task.created", "task.assigned", "task.progress", "task.completed", "run.failed", "approval.requested"].map((t) => <option key={t}>{t}</option>)}</select></div>
-    <ul className="space-y-1 text-sm">{(ev.data ?? []).slice().reverse().map((e: any) => <li key={e.id} className="flex flex-wrap gap-2 border-b border-white/5 py-1"><span className="text-zinc-500">#{e.seq}</span><Badge>{e.type}</Badge><span className="text-zinc-400">{e.actor.kind}:{e.actor.id.slice(0, 8)}</span><span>{JSON.stringify(e.payload).slice(0, 160)}</span></li>)}</ul></Card>;
+  const rows = useMemo(() => ev.data ?? [], [ev.data]);
+  return <Card title="Event timeline" action={<select value={type} onChange={(e) => setType(e.target.value)} aria-label="Event type filter" className="!w-auto"><option value="">All types</option>{["agent.connected", "agent.disconnected", "task.created", "task.assigned", "task.progress", "task.completed", "run.failed", "approval.requested"].map((t) => <option key={t}>{t}</option>)}</select>}>
+    {ev.isLoading ? <Skeleton className="h-48" /> : ev.error ? <QueryError error={ev.error} /> : !rows.length ? <EmptyState title="No events match" hint="Try a different filter." /> :
+    <ol className="relative ml-2 space-y-1 border-l border-white/[0.08] pl-5">{rows.slice().reverse().map((e: any) => <li key={e.id} className="relative flex flex-wrap items-baseline gap-x-2.5 gap-y-1 py-1.5 text-sm">
+      <span className={`absolute -left-[25px] top-3 h-2.5 w-2.5 rounded-full ring-4 ring-zinc-900 ${eventDot(e.type)}`} />
+      <span className="tnum text-[11px] text-zinc-600">#{e.seq}</span><Badge>{e.type}</Badge>
+      <span className="text-[11px] text-zinc-500">{e.actor.kind}:{shortId(e.actor.id)}</span>
+      <span className="min-w-0 flex-1 truncate text-zinc-400" title={JSON.stringify(e.payload)}>{e.payload?.message ?? e.payload?.title ?? e.payload?.resultSummary ?? ""}</span>
+      <span className="text-[11px] text-zinc-600">{timeAgo(e.occurredAt)}</span></li>)}</ol>}
+  </Card>;
 }
+
 export function Runs() {
   const q = useQuery({ queryKey: ["runs"], queryFn: () => api("/runs"), refetchInterval: 5000 });
   const cancel = useMutation({ mutationFn: (id: string) => post(`/runs/${id}/cancel`), onSuccess: () => q.refetch() });
-  return <Card title="Agent runs"><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-400"><th>Status</th><th>Progress</th><th>Task</th><th>Agent</th><th>Tokens in/out</th><th>Cost</th><th>Started</th><th /></tr></thead>
-    <tbody>{(q.data ?? []).map((r: any) => <tr key={r.id} className="border-t border-white/5"><td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td><td>{r.progress}%</td><td className="max-w-40 truncate">{r.taskId}</td><td className="max-w-32 truncate">{r.agentId}</td><td>{r.inputTokens ?? "—"}/{r.outputTokens ?? "—"}</td><td>${r.costUsd ?? "—"}</td><td>{r.startedAt ? new Date(r.startedAt).toLocaleString() : "—"}</td><td>{r.error && <span className="text-red-400">{r.error.slice(0, 80)}</span>} {!["completed", "failed", "cancelled", "timed_out"].includes(r.status) && <Button variant="danger" onClick={() => cancel.mutate(r.id)}>Cancel</Button>}</td></tr>)}</tbody></table></div></Card>;
+  return <Card title="Agent runs" className="!p-0 overflow-hidden">
+    {q.isLoading ? <div className="p-4"><Skeleton className="h-40" /></div> : q.error ? <div className="p-4"><QueryError error={q.error} /></div> : !(q.data ?? []).length ? <div className="p-4"><EmptyState title="No runs yet" hint="Assign a task to an agent and its executions will appear here." /></div> :
+    <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+      <thead><tr className="border-b border-white/[0.07] text-left text-[11px] uppercase tracking-[0.1em] text-zinc-500">
+        <th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Progress</th><th className="hidden px-4 py-3 font-semibold md:table-cell">Task</th><th className="hidden px-4 py-3 font-semibold lg:table-cell">Agent</th><th className="hidden px-4 py-3 font-semibold md:table-cell">Tokens in/out</th><th className="hidden px-4 py-3 font-semibold lg:table-cell">Started</th><th className="px-4 py-3" /></tr></thead>
+      <tbody>{(q.data ?? []).map((r: any) => { const term = ["completed", "failed", "cancelled", "timed_out"].includes(r.status); return <tr key={r.id} className="border-b border-white/[0.05] align-top hover:bg-white/[0.02]">
+        <td className="px-4 py-3"><Badge tone={statusTone(r.status)} dot>{r.status}</Badge>{r.error && <p className="mt-1 max-w-[16rem] truncate text-xs text-red-300" title={r.error}>{r.error}</p>}</td>
+        <td className="w-36 px-4 py-3"><div className="flex items-center gap-2"><Progress value={r.progress} /><span className="tnum text-xs text-zinc-400">{r.progress}%</span></div></td>
+        <td className="hidden px-4 py-3 font-mono text-xs text-zinc-400 md:table-cell" title={r.taskId}>{shortId(r.taskId)}</td>
+        <td className="hidden px-4 py-3 font-mono text-xs text-zinc-400 lg:table-cell" title={r.agentId}>{shortId(r.agentId)}</td>
+        <td className="tnum hidden px-4 py-3 text-zinc-300 md:table-cell">{r.inputTokens ?? "—"}/{r.outputTokens ?? "—"}{r.costUsd ? <span className="text-zinc-500"> · ${r.costUsd}</span> : null}</td>
+        <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-zinc-500 lg:table-cell">{r.startedAt ? `${new Date(r.startedAt).toLocaleDateString()} ${new Date(r.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "—"}</td>
+        <td className="px-4 py-3 text-right">{!term && <Button size="sm" variant="danger" onClick={() => cancel.mutate(r.id)}>Cancel</Button>}</td></tr>; })}</tbody></table></div>}
+  </Card>;
 }
+
 export function Projects() {
   const qc = useQueryClient(); const q = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") }); const [name, setName] = useState("");
   const create = useMutation({ mutationFn: () => post("/projects", { name }), onSuccess: () => { setName(""); qc.invalidateQueries({ queryKey: ["projects"] }); } });
-  return <div className="space-y-4"><Card title="New project"><form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}><input required placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" /><Button type="submit">Create</Button></form></Card>
-    <div className="grid gap-3 md:grid-cols-3">{(q.data ?? []).map((p: any) => <Card key={p.id} title={p.name}><p className="text-sm text-zinc-400">{p.description ?? "No description"}</p><p className="text-xs text-zinc-500">{p.id}</p></Card>)}</div></div>;
+  return <div className="space-y-4"><Card title="New project"><form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+    <label className="flex-1">Project name<input className="mt-1.5" required placeholder="Core platform" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" /></label>
+    <Button type="submit" disabled={create.isPending} className="sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form></Card>
+    {q.isLoading ? <Loading rows={2} /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No projects yet" hint="Create your first project above — tasks and agents are grouped inside it." /> :
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((p: any) => <Card key={p.id}><div className="flex items-center gap-3"><span className="rounded-xl bg-sky-500/15 p-2.5 text-sky-300"><Icon name="folder" className="h-5 w-5" /></span>
+      <div className="min-w-0"><p className="truncate font-semibold">{p.name}</p><p className="font-mono text-[11px] text-zinc-600" title={p.id}>{shortId(p.id)}</p></div></div>
+      <p className="mt-3 line-clamp-2 text-sm text-zinc-400">{p.description ?? "No description."}</p></Card>)}</div>}</div>;
 }
+
 export function Settings() {
   const metrics = useQuery({ queryKey: ["metrics"], queryFn: () => api("/metrics/tokens") });
   const users = useQuery({ queryKey: ["users"], queryFn: () => api("/users") });
   const integrations = useQuery({ queryKey: ["integrations"], queryFn: () => api("/integrations") });
   const approvals = useQuery({ queryKey: ["approvals"], queryFn: () => api("/approvals?status=pending"), refetchInterval: 5000 });
+  const [probeOut, setProbeOut] = useState<Record<string, string>>({});
   const decide = useMutation({ mutationFn: ({ id, ok }: any) => post(`/approvals/${id}/${ok ? "approve" : "reject"}`, {}), onSuccess: () => approvals.refetch() });
-  const probe = useMutation({ mutationFn: (id: string) => post(`/integrations/${id}/probe`), onSuccess: () => integrations.refetch() });
+  const probe = useMutation({ mutationFn: (id: string) => post(`/integrations/${id}/probe`), onSuccess: (r: any, id: string) => setProbeOut((m) => ({ ...m, [id]: r.reachable ? `Reachable${r.version ? ` · v${r.version}` : ""} — ${(r.capabilities ?? []).join(", ") || "no dispatch capability"}` : `Unreachable — ${r.notes ?? ""}` })) });
+  const pending = approvals.data ?? [];
   return <div className="space-y-4">
-    <Card title="Pending approvals">{approvals.data?.length ? approvals.data.map((a: any) => <div key={a.id} className="flex items-center gap-2 py-1 text-sm"><span>{a.action} — {a.detail ?? a.taskId}</span><Button onClick={() => decide.mutate({ id: a.id, ok: true })}>Approve</Button><Button variant="danger" onClick={() => decide.mutate({ id: a.id, ok: false })}>Reject</Button></div>) : <p className="text-sm text-zinc-400">None pending.</p>}</Card>
-    <Card title="Token usage & cost"><p className="text-sm">Input {metrics.data?.inputTokens ?? 0} · Output {metrics.data?.outputTokens ?? 0} · Cost ${metrics.data?.costUsd ?? 0} · Runs {metrics.data?.runs ?? 0} (completed {metrics.data?.completedRuns ?? 0}, failed {metrics.data?.failedRuns ?? 0})</p></Card>
-    <Card title="Users (admins only)">{users.error ? <p className="text-sm text-zinc-400">Only admins can list users.</p> : <ul className="text-sm">{(users.data ?? []).map((u: any) => <li key={u.id}>{u.email} — <Badge>{u.role}</Badge></li>)}</ul>}</Card>
-    <Card title="Integrations"><ul className="space-y-1 text-sm">{(integrations.data ?? []).map((i: any) => <li key={i.id} className="flex gap-2">{i.name} <Badge>{i.type}</Badge><Button variant="ghost" onClick={() => probe.mutate(i.id)}>Probe</Button></li>)}</ul>{!(integrations.data ?? []).length && <p className="text-sm text-zinc-400">No integrations configured. Create via API: POST /integrations {"{type,name,config:{endpoint}}"}</p>}</Card>
+    <Card title={`Pending approvals (${pending.length})`} className={pending.length ? "!border-amber-400/30" : ""}>
+      {approvals.isLoading ? <Skeleton className="h-10" /> : pending.length ? <ul className="divide-y divide-white/[0.06]">{pending.map((a: any) => <li key={a.id} className="flex flex-wrap items-center gap-2 py-3">
+        <span className="rounded-lg bg-amber-500/15 p-2 text-amber-300"><Icon name="shield" className="h-4 w-4" /></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{a.action}</span><span className="block truncate text-xs text-zinc-500">{a.detail ?? `task ${shortId(a.taskId)}`} · {timeAgo(a.createdAt)}</span></span>
+        <Button size="sm" onClick={() => decide.mutate({ id: a.id, ok: true })}><Icon name="check" className="h-3.5 w-3.5" />Approve</Button>
+        <Button size="sm" variant="danger" onClick={() => decide.mutate({ id: a.id, ok: false })}>Reject</Button></li>)}</ul>
+        : <p className="py-2 text-sm text-zinc-500">Nothing waiting. Agents will ask here before sensitive actions.</p>}</Card>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <Card title="Token usage & cost">{metrics.isLoading ? <Skeleton className="h-16" /> : <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+        <div><p className="tnum text-xl font-bold">{metrics.data?.inputTokens ?? 0}</p><p className="text-[11px] text-zinc-500">Input tokens</p></div>
+        <div><p className="tnum text-xl font-bold">{metrics.data?.outputTokens ?? 0}</p><p className="text-[11px] text-zinc-500">Output tokens</p></div>
+        <div><p className="tnum text-xl font-bold">${metrics.data?.costUsd ?? 0}</p><p className="text-[11px] text-zinc-500">Cost (USD)</p></div>
+        <div><p className="tnum text-xl font-bold">{metrics.data?.completedRuns ?? 0}<span className="text-zinc-500">/{metrics.data?.runs ?? 0}</span></p><p className="text-[11px] text-zinc-500">Runs completed</p></div></div>}</Card>
+      <Card title="Users"><p className="mb-2 text-xs text-zinc-600">Admins only — promote roles from the API (`PATCH /users/:id`).</p>
+        {users.isLoading ? <Skeleton className="h-16" /> : users.error ? <p className="text-sm text-zinc-500">Only admins can list users.</p> :
+        <ul className="space-y-2">{(users.data ?? []).map((u: any) => <li key={u.id} className="flex items-center gap-3"><Avatar name={u.name} /><span className="min-w-0 flex-1 truncate text-sm">{u.email}</span><Badge tone={u.role === "admin" ? "green" : u.role === "operator" ? "blue" : "zinc"}>{u.role}</Badge></li>)}</ul>}</Card>
+    </div>
+    <Card title="Integrations">
+      {(integrations.data ?? []).length ? <ul className="divide-y divide-white/[0.06]">{integrations.data.map((i: any) => <li key={i.id} className="flex flex-wrap items-center gap-2 py-3">
+        <span className="text-sm font-medium">{i.name}</span><Badge tone="violet">{i.type}</Badge>
+        <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{probeOut[i.id] ?? i.config?.endpoint ?? ""}</span>
+        <Button size="sm" variant="outline" onClick={() => probe.mutate(i.id)} disabled={probe.isPending}>Probe</Button></li>)}</ul>
+        : <p className="text-sm text-zinc-500">No integrations configured. Create one via API: <span className="font-mono text-xs text-zinc-300">POST /integrations {"{type, name, config: {endpoint}}"}</span></p>}
+    </Card>
   </div>;
 }

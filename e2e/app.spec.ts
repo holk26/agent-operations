@@ -6,7 +6,7 @@ test("register, create project, register agent, create task", async ({ page }) =
   await page.getByLabel("Email").fill(`e2e-${Date.now()}@test.local`);
   await page.getByLabel("Password").fill("password-123");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Overview")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible({ timeout: 15000 });
   // Projects
   await page.getByRole("link", { name: "Projects" }).click();
   await page.getByLabel("Project name").fill("E2E Project");

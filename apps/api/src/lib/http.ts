@@ -9,7 +9,7 @@ export function requireUser(ctx: Ctx) {
   return async (req: FastifyRequest, _reply: FastifyReply) => {
     const h = req.headers.authorization ?? "";
     if (!h.startsWith("Bearer ")) throw httpErr(401, "Missing bearer token");
-    const p: any = verifyJwt(h.slice(7), ctx.env.JWT_SECRET);
+    let p: any; try { p = verifyJwt(h.slice(7), ctx.env.JWT_SECRET); } catch { throw httpErr(401, "Invalid or expired token"); }
     req.authUser = { id: p.sub, email: p.email, role: p.role, name: p.name };
   };
 }

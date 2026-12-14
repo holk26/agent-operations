@@ -9,6 +9,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
   const token = localStorage.getItem("ao-token");
   const res = await fetch(`/api${path}`, { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && token) { localStorage.removeItem("ao-token"); localStorage.removeItem("ao-user"); location.reload(); return body as T; }
   if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   return body as T;
 }
