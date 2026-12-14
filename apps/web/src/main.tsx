@@ -54,7 +54,7 @@ function Shell() {
   }, [token]);
   const navLink = (to: string, label: string, icon: string, compact = false) => (
     <Link key={to} to={to as never} activeProps={{ className: "nav-active" }}
-      className={`flex ${compact ? "flex-col gap-1 px-1 py-2 text-[10px]" : "items-center gap-2.5 rounded-xl px-3 py-2 text-sm"} font-medium text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 [&.nav-active]:bg-emerald-500/15 [&.nav-active]:text-emerald-300`}>
+      className={`flex ${compact ? "w-full flex-col items-center justify-center gap-1 px-1 py-2 text-center text-[10px]" : "items-center gap-2.5 rounded-xl px-3 py-2 text-sm"} font-medium text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 [&.nav-active]:bg-emerald-500/15 [&.nav-active]:text-emerald-300`}>
       <Icon name={icon as never} className={compact ? "h-5 w-5" : "h-[18px] w-[18px] shrink-0"} />{label}
     </Link>
   );

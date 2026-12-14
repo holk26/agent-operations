@@ -14,6 +14,7 @@ test("register, create project, register agent, create task", async ({ page }) =
   await expect(page.getByText("E2E Project").first()).toBeVisible();
   // Agents
   await page.getByRole("link", { name: "Agents" }).click();
+  await page.getByRole("button", { name: "Register agent" }).click();
   await page.getByLabel("Agent name").fill("e2e-agent");
   await page.getByRole("button", { name: "Register", exact: true }).click();
   await expect(page.getByText(/Agent token \(shown once\)/)).toBeVisible();
@@ -25,8 +26,9 @@ test("register, create project, register agent, create task", async ({ page }) =
   await expect(page.getByText("disabled")).toHaveCount(0);
   // Tasks
   await page.getByRole("link", { name: "Tasks" }).click();
+  await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Task title").fill("Ship it");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByText("Ship it")).toBeVisible();
   // MCP configuration panel generates a ready-to-copy config
   await page.getByRole("link", { name: "Settings" }).click();

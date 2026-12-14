@@ -62,27 +62,47 @@ export function Overview() {
 
 export function Agents() {
   const qc = useQueryClient(); const q = useQuery({ queryKey: ["agents"], queryFn: () => api("/agents"), refetchInterval: 5000 });
-  const [form, setForm] = useState({ name: "", runtimeType: "generic", capabilities: "code" }); const [token, setToken] = useState("");
-  const create = useMutation({ mutationFn: () => post("/agents", { name: form.name, runtimeType: form.runtimeType, capabilities: form.capabilities.split(",").map((s) => s.trim()).filter(Boolean) }), onSuccess: (r: any) => { setToken(r.token); setForm({ ...form, name: "" }); qc.invalidateQueries({ queryKey: ["agents"] }); } });
+  const [form, setForm] = useState({ name: "", runtimeType: "generic", capabilities: "code" }); const [token, setToken] = useState(""); const [showReg, setShowReg] = useState(false);
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") setShowReg(false); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
+  const create = useMutation({ mutationFn: () => post("/agents", { name: form.name, runtimeType: form.runtimeType, capabilities: form.capabilities.split(",").map((s) => s.trim()).filter(Boolean) }), onSuccess: (r: any) => { setToken(r.token); setShowReg(false); setForm({ ...form, name: "" }); qc.invalidateQueries({ queryKey: ["agents"] }); } });
   const rotate = useMutation({ mutationFn: (id: string) => post(`/agents/${id}/credentials/rotate`), onSuccess: (r: any) => setToken(r.token) });
   const { user } = useAuth(); const isAdmin = user?.role === "admin";
   const doDisable = useMutation({ mutationFn: (id: string) => del(`/agents/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }) });
   const doEnable = useMutation({ mutationFn: (id: string) => post(`/agents/${id}/enable`, {}), onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }) });
   return <div className="space-y-4">
-    <Card title="Register agent" action={false as never}><form className="grid gap-3 sm:grid-cols-[1fr_12rem_1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-      <label>Name<input className="mt-1.5" required placeholder="worker-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Agent name" /></label>
-      <label>Runtime<select className="mt-1.5" value={form.runtimeType} onChange={(e) => setForm({ ...form, runtimeType: e.target.value })} aria-label="Runtime"><option>generic</option><option>hermes</option><option>claude-code</option><option>custom</option></select></label>
-      <label>Capabilities<input className="mt-1.5" placeholder="code, tools" value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} aria-label="Capabilities" /></label>
-      <Button type="submit" disabled={create.isPending} className="w-full sm:w-auto"><Icon name="plus" className="h-4 w-4" />Register</Button></form>
-      {token && <div className="mt-3 flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 sm:flex-row sm:items-center"><p className="min-w-0 flex-1 break-all font-mono text-xs text-emerald-200">Agent token (shown once): {token}</p>
-        <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(token)}>Copy</Button></div>}
-      {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}
-      <details className="mt-3 text-sm text-zinc-400">
-        <summary className="cursor-pointer font-medium text-zinc-300">How does an agent connect? (No ports to open)</summary>
-        <p className="mt-2 leading-relaxed">An <strong className="text-zinc-200">agent</strong> is a small program that runs on another computer (your PC, a VPS, a home server…). It connects <em>outward</em> to this platform over the internet, so you don't need to open any ports on that machine. Register it above, copy its token, and on that machine run:</p>
-        <pre className="mt-2 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-200">{`AGENT_TOKEN=<paste-token-from-above> CONTROL_PLANE_URL=${typeof window !== "undefined" ? window.location.origin.replace(":5173", ":3000") : "http://localhost:3000"} pnpm --filter @ao/example-agent start`}</pre>
-        <p className="mt-2">Then it appears here as <strong className="text-zinc-200">online</strong>, and you can assign tasks to it. Prefer MCP? See Settings → “Connect via MCP”.</p>
-      </details></Card>
+    <div className="flex items-center justify-between gap-3">
+      <div><h2 className="text-base font-semibold">Your agents</h2><p className="text-sm text-zinc-500">{(q.data ?? []).length} registered · programs on other computers that do your tasks</p></div>
+      <Button onClick={() => setShowReg(true)} className="shrink-0"><Icon name="plus" className="h-4 w-4" />Register agent</Button>
+    </div>
+    {token && <div className="flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 sm:flex-row sm:items-center"><p className="min-w-0 flex-1 break-all font-mono text-xs text-emerald-200">Agent token (shown once): {token}</p>
+      <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(token)}>Copy</Button></div>}
+    <details className="rounded-2xl border border-white/[0.07] bg-zinc-900/70 p-4 text-sm text-zinc-400">
+      <summary className="cursor-pointer font-medium text-zinc-300">How does an agent connect? (No ports to open)</summary>
+      <p className="mt-2 leading-relaxed">An <strong className="text-zinc-200">agent</strong> is a small program that runs on another computer (your PC, a VPS, a home server…). It connects <em>outward</em> to this platform over the internet, so you don't need to open any ports on that machine. Register it above, copy its token, and on that machine run:</p>
+      <pre className="mt-2 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-200">{`AGENT_TOKEN=<paste-token-from-above> CONTROL_PLANE_URL=${typeof window !== "undefined" ? window.location.origin.replace(":5173", ":3000") : "http://localhost:3000"} pnpm --filter @ao/example-agent start`}</pre>
+      <p className="mt-2">Then it appears here as <strong className="text-zinc-200">online</strong>, and you can assign tasks to it. Prefer MCP? See Settings → “Connect via MCP”.</p>
+    </details>
+    {showReg && <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Register agent">
+      <div className="fade-in absolute inset-0 bg-black/60" onClick={() => setShowReg(false)} />
+      <section className="drawer-in relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl">
+        <header className="mb-4 flex items-start justify-between gap-3">
+          <div><h2 className="text-lg font-bold">Register agent</h2><p className="mt-0.5 text-sm text-zinc-500">You'll get a token to paste on that machine. It's shown only once.</p></div>
+          <button onClick={() => setShowReg(false)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06] hover:text-white" aria-label="Close register agent dialog"><Icon name="x" className="h-5 w-5" /></button>
+        </header>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          <label>Name<input className="mt-1.5" required autoFocus placeholder="worker-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Agent name" /></label>
+          <div className="grid grid-cols-2 gap-3">
+            <label>Runtime<select className="mt-1.5" value={form.runtimeType} onChange={(e) => setForm({ ...form, runtimeType: e.target.value })} aria-label="Runtime"><option>generic</option><option>hermes</option><option>claude-code</option><option>custom</option></select></label>
+            <label>Capabilities<input className="mt-1.5" placeholder="code, tools" value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} aria-label="Capabilities" /></label>
+          </div>
+          {create.error && <p role="alert" className="rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{(create.error as Error).message}</p>}
+          <div className="flex gap-2 pt-1">
+            <Button type="button" variant="ghost" className="flex-1 sm:flex-none" onClick={() => setShowReg(false)}>Cancel</Button>
+            <Button type="submit" disabled={create.isPending} className="flex-1 sm:flex-none"><Icon name="plus" className="h-4 w-4" />Register</Button>
+          </div>
+        </form>
+      </section>
+    </div>}
     {q.isLoading ? <Loading /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No agents registered" hint="Register an agent above, then run the SDK on its machine: CONTROL_PLANE_URL=… AGENT_TOKEN=… pnpm --filter @ao/example-agent start" /> :
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((a: any) => <Card key={a.id} className="!p-0 overflow-hidden">
       <div className="flex items-center gap-3 p-4 pb-3"><span className="relative"><Avatar name={a.name} /><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-zinc-900 ${a.status === "online" || a.status === "working" ? "bg-emerald-400" : a.status === "idle" ? "bg-amber-400" : "bg-red-400"}`} /></span>
@@ -114,9 +134,10 @@ export function Tasks() {
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api("/agents") });
   const [mineOnly, setMineOnly] = useState(false);
   const tasks = useQuery({ queryKey: ["tasks", mineOnly], queryFn: () => api(`/tasks${mineOnly ? "?mine=true" : ""}`), refetchInterval: 5000 });
-  const [form, setForm] = useState({ title: "", priority: "medium", projectId: "" });
+  const [form, setForm] = useState({ title: "", description: "", priority: "medium", projectId: "", approvalRequired: false });
+  const [showNew, setShowNew] = useState(false);
   useEffect(() => { if (!form.projectId && projects.data?.[0]) setForm((f) => ({ ...f, projectId: projects.data[0].id })); }, [projects.data]);
-  const create = useMutation({ mutationFn: () => post("/tasks", { ...form, projectId: form.projectId }), onSuccess: () => { setForm({ ...form, title: "" }); qc.invalidateQueries({ queryKey: ["tasks"] }); } });
+  const create = useMutation({ mutationFn: () => post("/tasks", { projectId: form.projectId, title: form.title, description: form.description.trim() || undefined, priority: form.priority, approvalRequired: form.approvalRequired }), onSuccess: () => { setForm({ title: "", description: "", priority: "medium", projectId: form.projectId, approvalRequired: false }); setShowNew(false); qc.invalidateQueries({ queryKey: ["tasks"] }); } });
   const move = useMutation({ mutationFn: ({ id, status }: any) => patch(`/tasks/${id}`, { status }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["tasks"] }); qc.invalidateQueries({ queryKey: ["task", selected] }); } });
   const detail = useQuery({ queryKey: ["task", selected], queryFn: () => api(`/tasks/${selected}`), enabled: !!selected });
   const [comment, setComment] = useState(""); const [agentId, setAgentId] = useState("");
@@ -125,7 +146,7 @@ export function Tasks() {
   const addComment = useMutation({ mutationFn: () => post(`/tasks/${selected}/comments`, { body: comment }), onSuccess: () => { setComment(""); qc.invalidateQueries({ queryKey: ["task-comments", selected] }); } });
   const all = tasks.data ?? [];
   const close = () => { setSelected(""); setAgentId(""); };
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") close(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); setShowNew(false); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
   const canMove = (from: string, to: string) => from !== to;
   const taskCard = (t: any) => <article key={t.id} draggable onDragStart={(e) => { setDragId(t.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDragId(""); setOverCol(""); }}
     onClick={() => setSelected(t.id)} className={`w-full cursor-grab rounded-xl border border-white/[0.08] bg-zinc-900 p-3 text-left shadow-sm transition hover:border-emerald-400/40 active:cursor-grabbing ${dragId === t.id ? "opacity-40" : ""}`} role="button" tabIndex={0} aria-label={`Open task ${t.title}`} onKeyDown={(e) => { if (e.key === "Enter") setSelected(t.id); }}>
@@ -137,23 +158,45 @@ export function Tasks() {
     </div></article>;
 
   return <div className="space-y-4">
-    <Card title="New task"><form className="grid gap-3 sm:grid-cols-[1fr_11rem_10rem_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-      <label>Title<input className="mt-1.5" required placeholder="What needs doing?" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} aria-label="Task title" /></label>
-      <label>Project<select className="mt-1.5" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} aria-label="Project">{(projects.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>Priority<select className="mt-1.5" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} aria-label="Priority"><option>low</option><option>medium</option><option>high</option><option>urgent</option></select></label>
-      <Button type="submit" disabled={create.isPending || !form.projectId} className="w-full sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form>
-      {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks{mineOnly ? " assigned to you" : ""} · drag cards between columns</p>
+        <Button onClick={() => setShowNew(true)} className="shrink-0"><Icon name="plus" className="h-4 w-4" />New task</Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={mineOnly ? "primary" : "ghost"} onClick={() => setMineOnly(!mineOnly)} aria-pressed={mineOnly}>My tasks</Button>
+        <div className="flex rounded-xl border border-white/10 bg-zinc-900/80 p-1" role="tablist" aria-label="Task view">
+          {(["kanban", "list"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-sm capitalize ${view === v ? "bg-white/10 font-semibold text-white" : "text-zinc-400 hover:text-zinc-200"}`}>{v}</button>)}
+        </div>
+      </div>
+    </div>
 
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks{mineOnly ? " assigned to you" : ""} · drag cards between columns</p>
-      <div className="flex items-center gap-2">
-      <Button size="sm" variant={mineOnly ? "primary" : "ghost"} onClick={() => setMineOnly(!mineOnly)} aria-pressed={mineOnly}>My tasks</Button>
-      <div className="flex rounded-xl border border-white/10 bg-zinc-900/80 p-1" role="tablist" aria-label="Task view">
-        {(["kanban", "list"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1.5 text-sm capitalize ${view === v ? "bg-white/10 font-semibold text-white" : "text-zinc-400 hover:text-zinc-200"}`}>{v}</button>)}
-      </div></div></div>
+    {showNew && <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="New task">
+      <div className="fade-in absolute inset-0 bg-black/60" onClick={() => setShowNew(false)} />
+      <section className="drawer-in relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl">
+        <header className="mb-4 flex items-start justify-between gap-3">
+          <div><h2 className="text-lg font-bold">New task</h2><p className="mt-0.5 text-sm text-zinc-500">What needs doing — and who should do it?</p></div>
+          <button onClick={() => setShowNew(false)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06] hover:text-white" aria-label="Close new task dialog"><Icon name="x" className="h-5 w-5" /></button>
+        </header>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          <label>Title<input className="mt-1.5" required autoFocus placeholder="What needs doing?" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} aria-label="Task title" /></label>
+          <label>Details (optional)<textarea className="mt-1.5" rows={3} placeholder="Anything the person or agent should know first…" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} aria-label="Task description" /></label>
+          <div className="grid grid-cols-2 gap-3">
+            <label>Project<select className="mt-1.5" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} aria-label="Project">{(projects.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label>Priority<select className="mt-1.5" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} aria-label="Priority"><option>low</option><option>medium</option><option>high</option><option>urgent</option></select></label>
+          </div>
+          <label className="!flex items-center gap-2.5 text-sm text-zinc-300"><input type="checkbox" className="!min-h-0 !w-4 !h-4 accent-emerald-400" checked={form.approvalRequired} onChange={(e) => setForm({ ...form, approvalRequired: e.target.checked })} aria-label="Needs human approval" />Needs my approval before an agent starts</label>
+          {create.error && <p role="alert" className="rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{(create.error as Error).message}</p>}
+          <div className="flex gap-2 pt-1">
+            <Button type="button" variant="ghost" className="flex-1 sm:flex-none" onClick={() => setShowNew(false)}>Cancel</Button>
+            <Button type="submit" disabled={create.isPending || !form.projectId} className="flex-1 sm:flex-none"><Icon name="plus" className="h-4 w-4" />Create task</Button>
+          </div>
+        </form>
+      </section>
+    </div>}
 
     {move.error && <p role="alert" className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">{(move.error as Error).message}</p>}
-    {tasks.isLoading ? <Loading rows={2} /> : tasks.error ? <QueryError error={tasks.error} /> : !all.length ? <EmptyState title="No tasks yet" hint="Create your first task above, then assign it to an agent." /> :
+    {tasks.isLoading ? <Loading rows={2} /> : tasks.error ? <QueryError error={tasks.error} /> : !all.length ? <EmptyState title="No tasks yet" hint="Tap “New task” to create your first one, then assign it to a person or an agent." /> :
     view === "kanban" ? <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">{STATUSES.map((s) => {
       const items = all.filter((t: any) => t.status === s);
       return <section key={s} className={`min-w-[17rem] flex-1 snap-start rounded-2xl border p-2.5 transition-colors ${overCol === s ? "border-emerald-400/50 bg-emerald-500/[0.06]" : "border-white/[0.07] bg-zinc-900/50"}`}
@@ -305,7 +348,8 @@ const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-"
 export function Library() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<"skills" | "mcp">("skills");
-  const [selSkill, setSelSkill] = useState(""); const [selVersion, setSelVersion] = useState("");
+  const [selSkill, setSelSkill] = useState(""); const [selVersion, setSelVersion] = useState(""); const [showSkill, setShowSkill] = useState(false); const [showMcp, setShowMcp] = useState(false);
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") { setShowSkill(false); setShowMcp(false); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
   const [selMcp, setSelMcp] = useState(""); const [copied, setCopied] = useState("");
   const [msg, setMsg] = useState("");
   const skillsQ = useQuery({ queryKey: ["skills"], queryFn: () => api("/skills") });
@@ -315,9 +359,9 @@ export function Library() {
   const [sv, setSv] = useState({ version: "", content: "", changelog: "" });
   const [mf, setMf] = useState({ name: "", slug: "", description: "", transport: "stdio", command: "", url: "", tags: "" });
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); setCopied("ok"); setTimeout(() => setCopied(""), 1500); } catch {} };
-  const createSkill = useMutation({ mutationFn: () => post("/skills", { slug: sf.slug || slugify(sf.name), name: sf.name, description: sf.description, category: sf.category, tags: sf.tags.split(",").map((t) => t.trim()).filter(Boolean), version: sf.version, content: sf.content }), onSuccess: (r: any) => { setMsg(`Skill “${r.slug}” saved ✓ Agents can now fetch it with get_skill / GET /skills/${r.slug}.`); setSf({ name: "", slug: "", description: "", category: "general", tags: "", content: "", version: "1.0.0" }); qc.invalidateQueries({ queryKey: ["skills"] }); }, onError: (e) => setMsg((e as Error).message) });
+  const createSkill = useMutation({ mutationFn: () => post("/skills", { slug: sf.slug || slugify(sf.name), name: sf.name, description: sf.description, category: sf.category, tags: sf.tags.split(",").map((t) => t.trim()).filter(Boolean), version: sf.version, content: sf.content }), onSuccess: (r: any) => { setShowSkill(false); setMsg(`Skill “${r.slug}” saved ✓ Agents can now fetch it with get_skill / GET /skills/${r.slug}.`); setSf({ name: "", slug: "", description: "", category: "general", tags: "", content: "", version: "1.0.0" }); qc.invalidateQueries({ queryKey: ["skills"] }); }, onError: (e) => setMsg((e as Error).message) });
   const addVersion = useMutation({ mutationFn: () => post(`/skills/${selSkill}/versions`, sv), onSuccess: () => { setMsg(`Version ${sv.version} published ✓`); setSv({ version: "", content: "", changelog: "" }); skillQ.refetch(); qc.invalidateQueries({ queryKey: ["skills"] }); }, onError: (e) => setMsg((e as Error).message) });
-  const createMcp = useMutation({ mutationFn: () => post("/mcp-servers", { slug: mf.slug || slugify(mf.name), name: mf.name, description: mf.description, transport: mf.transport, command: mf.transport === "stdio" ? mf.command : undefined, url: mf.transport === "http" ? mf.url : undefined, tags: mf.tags.split(",").map((t) => t.trim()).filter(Boolean) }), onSuccess: (r: any) => { setMsg(`MCP server “${r.slug}” saved ✓`); setMf({ name: "", slug: "", description: "", transport: "stdio", command: "", url: "", tags: "" }); qc.invalidateQueries({ queryKey: ["mcp-servers"] }); }, onError: (e) => setMsg((e as Error).message) });
+  const createMcp = useMutation({ mutationFn: () => post("/mcp-servers", { slug: mf.slug || slugify(mf.name), name: mf.name, description: mf.description, transport: mf.transport, command: mf.transport === "stdio" ? mf.command : undefined, url: mf.transport === "http" ? mf.url : undefined, tags: mf.tags.split(",").map((t) => t.trim()).filter(Boolean) }), onSuccess: (r: any) => { setShowMcp(false); setMsg(`MCP server “${r.slug}” saved ✓`); setMf({ name: "", slug: "", description: "", transport: "stdio", command: "", url: "", tags: "" }); qc.invalidateQueries({ queryKey: ["mcp-servers"] }); }, onError: (e) => setMsg((e as Error).message) });
   const mcpSnippet = (m: any) => JSON.stringify({ mcpServers: { [m.slug]: m.transport === "http" ? { url: m.url } : { command: m.command, args: m.args ?? [], env: Object.fromEntries((m.envVars ?? []).map((e: any) => [e.name, `<${e.name}>`])) } } }, null, 2);
   const inp = "mt-1.5";
   return <div className="space-y-4">
@@ -328,7 +372,12 @@ export function Library() {
     {msg && <p role="status" className="break-all rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{msg} {copied && "· copied"}</p>}
 
     {tab === "skills" && <div className="space-y-4">
-      <Card title="New skill" action={<span className="text-[11px] normal-case tracking-normal text-zinc-500">instructions your agents can fetch & follow</span>}>
+      <div className="flex justify-end"><Button onClick={() => setShowSkill(true)}><Icon name="plus" className="h-4 w-4" />New skill</Button></div>
+      {showSkill && <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="New skill">
+        <div className="fade-in absolute inset-0 bg-black/60" onClick={() => setShowSkill(false)} />
+        <section className="drawer-in relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-5 shadow-2xl sm:max-w-2xl sm:rounded-3xl">
+        <header className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">New skill</h2><p className="mt-0.5 text-sm text-zinc-500">Instructions your agents can fetch & follow.</p></div>
+        <button onClick={() => setShowSkill(false)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06] hover:text-white" aria-label="Close new skill dialog"><Icon name="x" className="h-5 w-5" /></button></header>
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); createSkill.mutate(); }}>
           <label>Name<input className={inp} required placeholder="Code review" value={sf.name} onChange={(e) => setSf({ ...sf, name: e.target.value, slug: slugify(e.target.value) })} aria-label="Skill name" /></label>
           <label>Identifier (slug)<input className={inp} required placeholder="code-review" value={sf.slug} onChange={(e) => setSf({ ...sf, slug: e.target.value })} aria-label="Skill slug" /></label>
@@ -339,8 +388,8 @@ export function Library() {
           </div>
           <label className="sm:col-span-2">Content (markdown the agent will follow)<textarea className={`${inp} font-mono text-xs`} rows={6} required value={sf.content} onChange={(e) => setSf({ ...sf, content: e.target.value })} aria-label="Skill content" placeholder={"# Skill title\n\nStep 1…"} /></label>
           <label className="sm:col-span-2">Tags (comma separated)<input className={inp} placeholder="code, quality" value={sf.tags} onChange={(e) => setSf({ ...sf, tags: e.target.value })} aria-label="Skill tags" /></label>
-          <Button type="submit" disabled={createSkill.isPending} className="sm:w-fit"><Icon name="plus" className="h-4 w-4" />Publish skill</Button>
-        </form></Card>
+          <Button type="submit" disabled={createSkill.isPending} className="w-full sm:w-fit"><Icon name="plus" className="h-4 w-4" />Publish skill</Button>
+        </form></section></div>}
       {skillsQ.isLoading ? <Loading rows={2} /> : skillsQ.error ? <QueryError error={skillsQ.error} /> : !(skillsQ.data ?? []).length ? <EmptyState title="No skills yet" hint="Publish your first skill above — agents will find it here automatically." /> :
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(skillsQ.data ?? []).map((s: any) => <button key={s.id} onClick={() => { setSelSkill(s.slug); setSelVersion(""); }} className="rounded-2xl border border-white/[0.07] bg-zinc-900/70 p-4 text-left transition hover:border-emerald-400/40" aria-label={`Open skill ${s.name}`}>
         <div className="flex items-center gap-2"><span className="rounded-lg bg-emerald-500/15 p-2 text-emerald-300"><Icon name="layers" className="h-4 w-4" /></span><span className="min-w-0 flex-1 truncate font-semibold">{s.name}</span>{s.latestVersion && <Badge tone="green">v{s.latestVersion.version}</Badge>}</div>
@@ -363,7 +412,12 @@ export function Library() {
     </div>}
 
     {tab === "mcp" && <div className="space-y-4">
-      <Card title="Register an MCP server" action={<span className="text-[11px] normal-case tracking-normal text-zinc-500">connection template your agents can copy</span>}>
+      <div className="flex justify-end"><Button onClick={() => setShowMcp(true)}><Icon name="plus" className="h-4 w-4" />New MCP server</Button></div>
+      {showMcp && <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Register an MCP server">
+        <div className="fade-in absolute inset-0 bg-black/60" onClick={() => setShowMcp(false)} />
+        <section className="drawer-in relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-5 shadow-2xl sm:max-w-2xl sm:rounded-3xl">
+        <header className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">Register an MCP server</h2><p className="mt-0.5 text-sm text-zinc-500">Connection template your agents can copy.</p></div>
+        <button onClick={() => setShowMcp(false)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06] hover:text-white" aria-label="Close register MCP server dialog"><Icon name="x" className="h-5 w-5" /></button></header>
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); createMcp.mutate(); }}>
           <label>Name<input className={inp} required placeholder="GitHub" value={mf.name} onChange={(e) => setMf({ ...mf, name: e.target.value, slug: slugify(e.target.value) })} aria-label="MCP server name" /></label>
           <label>Identifier (slug)<input className={inp} required placeholder="github" value={mf.slug} onChange={(e) => setMf({ ...mf, slug: e.target.value })} aria-label="MCP server slug" /></label>
@@ -373,8 +427,8 @@ export function Library() {
             : <label>URL<input className={`${inp} font-mono text-xs`} placeholder="https://mcp.example.com/mcp" value={mf.url} onChange={(e) => setMf({ ...mf, url: e.target.value })} aria-label="MCP URL" /></label>}
           <label>What it does<textarea className={inp} rows={2} value={mf.description} onChange={(e) => setMf({ ...mf, description: e.target.value })} aria-label="MCP server description" /></label>
           <label>Tags (comma separated)<input className={inp} placeholder="code, repos" value={mf.tags} onChange={(e) => setMf({ ...mf, tags: e.target.value })} aria-label="MCP server tags" /></label>
-          <Button type="submit" disabled={createMcp.isPending} className="sm:w-fit"><Icon name="plus" className="h-4 w-4" />Add to catalog</Button>
-        </form></Card>
+          <Button type="submit" disabled={createMcp.isPending} className="w-full sm:w-fit"><Icon name="plus" className="h-4 w-4" />Add to catalog</Button>
+        </form></section></div>}
       {mcpsQ.isLoading ? <Loading rows={2} /> : mcpsQ.error ? <QueryError error={mcpsQ.error} /> : !(mcpsQ.data ?? []).length ? <EmptyState title="No MCP servers yet" hint="Register one above and every agent will find it in the catalog." /> :
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(mcpsQ.data ?? []).map((m: any) => <div key={m.id} className="rounded-2xl border border-white/[0.07] bg-zinc-900/70 p-4">
         <div className="flex items-center gap-2"><span className="rounded-lg bg-violet-500/15 p-2 text-violet-300"><Icon name="cpu" className="h-4 w-4" /></span><span className="min-w-0 flex-1 truncate font-semibold">{m.name}</span><Badge tone="violet">{m.transport}</Badge></div>
