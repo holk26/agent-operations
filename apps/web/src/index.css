@@ -6,7 +6,7 @@
 
 html { color-scheme: dark; }
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
+  @apply bg-zinc-950 text-zinc-100 antialiased overflow-x-clip;
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
 }
@@ -31,3 +31,8 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible {
 .drawer-in { animation: drawer-in .18s ease-out; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .fade-in { animation: fade-in .15s ease-out; }
+
+/* Grid items must be allowed to shrink below their content width,
+   otherwise wide content (progress bars, tables, chips) forces the
+   column — and the whole page — wider than the mobile viewport. */
+.grid > * { min-width: 0; }

@@ -19,7 +19,7 @@ export function Badge({ children, tone = "zinc", dot = false }: { children: Reac
 }
 export function Progress({ value = 0, tone = "bg-emerald-400" }: { value?: number; tone?: string }) {
   const v = Math.max(0, Math.min(100, value));
-  return <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]" role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}><div className={`h-full rounded-full transition-all ${tone}`} style={{ width: `${v}%` }} /></div>;
+  return <div className="h-1.5 w-full min-w-0 overflow-hidden rounded-full bg-white/[0.07]" role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}><div className={`h-full rounded-full transition-all ${tone}`} style={{ width: `${v}%` }} /></div>;
 }
 export function Skeleton({ className = "h-4 w-full" }: { className?: string }) { return <div className={`animate-pulse rounded-lg bg-white/[0.06] ${className}`} />; }
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
