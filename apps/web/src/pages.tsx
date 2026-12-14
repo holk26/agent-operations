@@ -71,7 +71,7 @@ export function Agents() {
   const doEnable = useMutation({ mutationFn: (id: string) => post(`/agents/${id}/enable`, {}), onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }) });
   return <div className="space-y-4">
     <div className="flex items-center justify-between gap-3">
-      <div><h2 className="text-base font-semibold">Your agents</h2><p className="text-sm text-zinc-500">{(q.data ?? []).length} registered · programs on other computers that do your tasks</p></div>
+      <div className="min-w-0 flex-1"><h2 className="text-base font-semibold">Your agents</h2><p className="text-sm text-zinc-500">{(q.data ?? []).length} registered · programs on other computers that do your tasks</p></div>
       <Button onClick={() => setShowReg(true)} className="shrink-0"><Icon name="plus" className="h-4 w-4" />Register agent</Button>
     </div>
     {token && <div className="flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 sm:flex-row sm:items-center"><p className="min-w-0 flex-1 break-all font-mono text-xs text-emerald-200">Agent token (shown once): {token}</p>
@@ -160,7 +160,7 @@ export function Tasks() {
   return <div className="space-y-4">
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks{mineOnly ? " assigned to you" : ""} · drag cards between columns</p>
+        <p className="min-w-0 flex-1 text-sm text-zinc-500"><span className="tnum font-semibold text-zinc-200">{all.length}</span> tasks{mineOnly ? " assigned to you" : ""} · drag cards between columns</p>
         <Button onClick={() => setShowNew(true)} className="shrink-0"><Icon name="plus" className="h-4 w-4" />New task</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">

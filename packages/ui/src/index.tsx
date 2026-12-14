@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 export function Button({ variant = "primary", size = "md", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "outline"; size?: "sm" | "md" }) {
-  const base = "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-emerald-400";
+  const base = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-emerald-400";
   const sz = size === "sm" ? "px-2.5 py-1.5 text-xs min-h-9" : "px-3.5 py-2 text-sm min-h-10";
   const cls = variant === "primary" ? "bg-emerald-500 text-emerald-950 hover:bg-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,.35),0_4px_14px_-6px_rgba(16,185,129,.6)]"
     : variant === "danger" ? "bg-red-600/90 text-white hover:bg-red-500"
