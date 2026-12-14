@@ -1,4 +1,4 @@
-import { AgentClient } from "@ao/sdk";
+import { AgentClient } from "@agent-operations/sdk";
 const endpoint = process.env.CONTROL_PLANE_URL ?? "http://localhost:3000";
 const token = process.env.AGENT_TOKEN;
 if (!token) throw new Error("AGENT_TOKEN is required (register an agent in the dashboard to get one)");

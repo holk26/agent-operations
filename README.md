@@ -1,5 +1,7 @@
 # Agent Operations
 
+[![CI](https://github.com/holk26/agent-operations/actions/workflows/ci.yml/badge.svg)](https://github.com/holk26/agent-operations/actions/workflows/ci.yml)
+
 Self-hosted, open-source **control plane for autonomous AI agents**: register agents on any machine, assign tasks, watch executions in real time, approve sensitive actions, and audit everything. Runtime-agnostic — agents connect **outbound** with per-agent credentials; no agent machine is exposed to the internet and there is no remote shell.
 
 ![stack](https://img.shields.io/badge/TypeScript-strict-blue) ![license](https://img.shields.io/badge/license-AGPL--3.0-green)
@@ -16,7 +18,7 @@ Self-hosted, open-source **control plane for autonomous AI agents**: register ag
 ## Documentation / Documentación
 
 - **Usage guide:** [English](docs/usage.en.md) · [Español](docs/uso.es.md) — running the platform, connecting remote agents (any PC/VPS, outbound only), tasks, approvals, monitoring, troubleshooting.
-- [Skills & MCP Library (EN/ES)](docs/library.md) · [Deployment on a VPS (EN/ES)](docs/deployment.md) · [MCP server (EN/ES)](docs/mcp.md) · [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
+- [Open-core boundary (EN/ES)](docs/open-core.md) · [Skills & MCP Library (EN/ES)](docs/library.md) · [Deployment on a VPS (EN/ES)](docs/deployment.md) · [MCP server (EN/ES)](docs/mcp.md) · [API reference](docs/api.md) · [SDK guide](docs/sdk.md) · [Integrations](docs/integrations.md) · [Architecture](docs/architecture.md)
 
 ## Quick start — zero config / arranque sin configurar nada
 

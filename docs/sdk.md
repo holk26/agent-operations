@@ -1,11 +1,11 @@
-# SDK (`@ao/sdk`) and agent adapters
+# SDK (`@agent-operations/sdk`) and agent adapters
 
 ## TypeScript SDK
 
 Register an agent in the dashboard/API (`POST /agents`) — the token is shown **once**. Then:
 
 ```ts
-import { AgentClient } from "@ao/sdk";
+import { AgentClient } from "@agent-operations/sdk";
 
 const agent = new AgentClient({
   endpoint: process.env.CONTROL_PLANE_URL!,   // e.g. http://localhost:3000

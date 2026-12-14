@@ -68,7 +68,7 @@ CONTROL_PLANE_URL=https://tu-dominio AGENT_TOKEN=<token-del-agente> \
 ### Escribe tu propio agente (SDK TypeScript)
 
 ```ts
-import { AgentClient } from "@ao/sdk";
+import { AgentClient } from "@agent-operations/sdk";
 
 const agent = new AgentClient({
   endpoint: process.env.CONTROL_PLANE_URL!,   // https://… — el SDK lo pasa a wss://

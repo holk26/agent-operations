@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+  packages: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: meta-api
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/agent-operations-api
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with: { context: ., file: apps/api/Dockerfile, push: true, tags: "${{ steps.meta-api.outputs.tags }}", labels: "${{ steps.meta-api.outputs.labels }}" }
+
+      - uses: docker/metadata-action@v5
+        id: meta-worker
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/agent-operations-worker
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with: { context: ., file: apps/worker/Dockerfile, push: true, tags: "${{ steps.meta-worker.outputs.tags }}", labels: "${{ steps.meta-worker.outputs.labels }}" }
+
+      - uses: docker/metadata-action@v5
+        id: meta-web
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/agent-operations-web
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with: { context: ., file: apps/web/Dockerfile, push: true, tags: "${{ steps.meta-web.outputs.tags }}", labels: "${{ steps.meta-web.outputs.labels }}" }
+
+      - uses: docker/metadata-action@v5
+        id: meta-mcp
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/agent-operations-mcp
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with: { context: ., file: packages/mcp-server/Dockerfile, push: true, tags: "${{ steps.meta-mcp.outputs.tags }}", labels: "${{ steps.meta-mcp.outputs.labels }}" }
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true

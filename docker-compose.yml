@@ -33,10 +33,12 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}                       # set to your https://domain
       TRUST_PROXY: "true"   # behind the web nginx / your TLS reverse proxy
       EMBED_WORKER: "0"
+      STORAGE_DIR: /data/uploads
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     restart: unless-stopped
+    volumes: ["uploads:/data/uploads"]
     # No host ports: the web container proxies /api and /agent/ws to api:3000.
 
   worker:
@@ -69,4 +71,4 @@ services:
     depends_on: [api]
     restart: unless-stopped
 
-volumes: { pgdata: {}, redisdata: {} }
+volumes: { pgdata: {}, redisdata: {}, uploads: {} }

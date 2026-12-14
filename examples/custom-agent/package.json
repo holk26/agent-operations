@@ -9,7 +9,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@ao/sdk": "workspace:*"
+    "@agent-operations/sdk": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
