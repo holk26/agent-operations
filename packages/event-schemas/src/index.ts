@@ -5,7 +5,7 @@ export const DomainEvent = z.object({
   id: z.string().uuid(), seq: z.number().int().positive(), type: z.enum(EVENT_TYPES), version: z.literal(1),
   occurredAt: z.string().datetime(), projectId: z.string().uuid().nullish(),
   actor: z.object({ kind: z.enum(["user", "agent", "system"]), id: z.string() }),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
 });
 export type DomainEvent = z.infer<typeof DomainEvent>;
 // Frames over the agent WebSocket (server <-> agent), all Zod-validated.
