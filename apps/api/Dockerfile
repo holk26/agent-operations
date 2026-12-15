@@ -5,7 +5,8 @@ COPY . .
 RUN pnpm install --frozen-lockfile --config.minimum-release-age=0 || pnpm install --config.minimum-release-age=0
 RUN pnpm --config.minimum-release-age=0 --filter @ao/api build || true
 EXPOSE 3000
-CMD ["pnpm", "--filter", "@ao/api", "start"]
+WORKDIR /repo/apps/api
+CMD ["node", "--import", "tsx", "./src/index.ts"]
 
 RUN chown -R node:node /repo
 USER node

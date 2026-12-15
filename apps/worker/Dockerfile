@@ -3,7 +3,8 @@ RUN corepack enable && corepack prepare pnpm@11.9.0 --activate
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile --config.minimum-release-age=0 || pnpm install --config.minimum-release-age=0
-CMD ["pnpm", "--filter", "@ao/worker", "start"]
+WORKDIR /repo/apps/worker
+CMD ["node", "--import", "tsx", "./src/index.ts"]
 
 RUN chown -R node:node /repo
 USER node
