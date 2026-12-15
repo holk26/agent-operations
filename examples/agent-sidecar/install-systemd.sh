@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the Agent Operations sidecar as a systemd user service (auto-start + auto-restart).
 # Usage:
-#   CONTROL_PLANE_URL=https://ops.example.com AGENT_TOKEN=... AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot' \
+#   CONTROL_PLANE_URL=https://ops.example.com AGENT_TOKEN=... AGENT_COMMAND='hermes chat -Q -q "$TASK_PROMPT" --oneshot' \
 #     ./examples/agent-sidecar/install-systemd.sh
 set -euo pipefail
 

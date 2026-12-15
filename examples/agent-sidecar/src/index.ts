@@ -6,7 +6,7 @@ import { runCommand } from "./prompt.js";
  * invocation (Claude Code, Hermes, or any command) and reports the run back.
  *
  *   AGENT_COMMAND='claude -p "$TASK_PROMPT"'  (default)
- *   AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot'
+ *   AGENT_COMMAND='hermes chat -Q -q "$TASK_PROMPT" --oneshot'
  *   AGENT_COMMAND='./my-agent.sh'             (reads $TASK_PROMPT from env)
  */
 const endpoint = process.env.CONTROL_PLANE_URL ?? "http://localhost:3000";
