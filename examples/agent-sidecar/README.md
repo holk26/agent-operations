@@ -32,10 +32,10 @@ Uses Claude Code headless mode. Tip: also read skills from the central Library
 ## Hermes
 
 ```bash
-AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot'
+AGENT_COMMAND='hermes chat -Q -q "$TASK_PROMPT" --oneshot'
 ```
 
-Uses Hermes headless mode (`-q` runs the query and exits on non-TTY).
+Uses Hermes headless mode (`-q` runs the query and exits on non-TTY; `-Q` suppresses the banner/session footer so the run summary contains only the answer).
 
 ## Run as a background service (Linux)
 
@@ -49,7 +49,7 @@ Install as a systemd **user** service (auto-start on login, restart on crash):
 ```bash
 CONTROL_PLANE_URL=https://ops.example.com \
 AGENT_TOKEN=<agent-token> \
-AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot' \
+AGENT_COMMAND='hermes chat -Q -q "$TASK_PROMPT" --oneshot' \
   ./examples/agent-sidecar/install-systemd.sh
 ```
 
