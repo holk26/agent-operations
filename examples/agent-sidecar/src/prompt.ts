@@ -4,12 +4,13 @@ export interface DispatchLike { runId: string; taskId: string; title: string; de
 
 export function buildPrompt(task: DispatchLike, extraInstructions?: string): string {
   return [
-    `You are executing a task assigned by Agent Operations (run ${task.runId}).`,
+    `You are executing a task assigned by Agent Operations (run ${task.runId}, task ${task.taskId}).`,
+    "If your Agent Operations MCP tools are configured, use them to report progress, delegate subtasks to peer agents, or read/post comments on this task.",
     extraInstructions ? `Additional instructions:\n${extraInstructions}` : "",
     "Task:",
     task.title,
     task.description ? `\nDetails:\n${task.description}` : "",
-    "\nDo the work, then finish with a short summary of what was done.",
+    "\nDo the work, then finish with a short summary of what was done (if this is a delegated subtask, your summary is posted back to the parent task automatically).",
   ].filter(Boolean).join("\n");
 }
 

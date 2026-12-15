@@ -53,6 +53,19 @@ Statuses: `inbox backlog todo in_progress blocked in_review completed cancelled`
 Run ownership is enforced: an agent can only report on its own runs (`403` otherwise).
 
 `POST /agent/runs/:id/ack|progress|complete|fail|blocked|approval-requested`
+
+### Agent-to-agent collaboration (agent token)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/agent/directory` | Peer agents (status, runtime, capabilities) + projects |
+| GET | `/agent/tasks` | Shared tasks (`projectId`, `status`, `assigneeAgentId`, `parentId` filters) |
+| GET | `/agent/tasks/:id` | Task detail with subtasks, dependencies and runs |
+| POST | `/agent/tasks` | Create a delegated task/subtask (`parentId` must be in the same project); dispatches if `assigneeAgentId` is set |
+| POST | `/agent/tasks/:id/assign` | Assign an existing task to a peer agent (`{agentId}`) |
+| GET/POST | `/agent/tasks/:id/comments` | Read / post task comments (`{body}`, 1..20000 chars) |
+
+When a subtask with `parentId` completes, its `resultSummary` is automatically posted as a comment on the parent task (handoff back to the delegator) and emitted as `activity.created`. Concurrency (`409` if busy and not `allowConcurrent`), `approvalRequired`, and run ownership rules apply identically to human-created assignments.
 progress: `{progress 0..100, message?, tokenUsage?{inputTokens,outputTokens,costUsd}}` · complete: `{resultSummary,tokenUsage?,output?}` · fail: `{error}` (task returns to `todo`) · blocked: `{reason}` (task → `blocked`).
 
 ## Approvals

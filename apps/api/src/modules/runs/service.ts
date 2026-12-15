@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { agentRuns, tasks, approvals, taskComments, users } from "@ao/database";
+import { agentRuns, tasks, approvals, taskComments, users, agents } from "@ao/database";
 import { notifyProjectUsers, sendEmail } from "../../lib/mailer.js";
 import type { Ctx } from "../../lib/context.js";
 import { emitEvent, audit } from "../../lib/context.js";
@@ -53,6 +53,17 @@ export async function completeRun(ctx: Ctx, agentId: string, runId: string, resu
   if (output !== undefined) patch.output = output;
   await db.update(agentRuns).set(patch).where(eq(agentRuns.id, runId));
   if (task) await db.update(tasks).set({ status: "completed", updatedAt: new Date() }).where(eq(tasks.id, task.id));
+  // Handoff back to the delegator: when a subtask finishes, post its result on the parent task
+  // so the parent agent (or the humans following the project) can pick it up without polling runs.
+  if (task?.parentId && patch.resultSummary) {
+    const [parent] = await db.select().from(tasks).where(eq(tasks.id, task.parentId));
+    if (parent && !parent.deletedAt) {
+      const [agentRow] = await db.select().from(agents).where(eq(agents.id, agentId));
+      const handoff = `✅ Subtarea completada: "${task.title}" (por ${agentRow?.name ?? "agent"})\n\n${patch.resultSummary}`;
+      await db.insert(taskComments).values({ taskId: parent.id, authorAgentId: agentId, body: handoff }).catch(() => {});
+      await emitEvent(ctx, { type: "activity.created", projectId: parent.projectId, actor: { kind: "agent", id: agentId }, payload: { taskId: parent.id, subtaskId: task.id, runId, message: handoff.slice(0, 500), resultSummary: patch.resultSummary } });
+    }
+  }
   await emitEvent(ctx, { type: "run.completed", projectId: task?.projectId, actor: { kind: "agent", id: agentId }, payload: { runId, taskId: run.taskId, resultSummary: patch.resultSummary } });
   await emitEvent(ctx, { type: "task.completed", projectId: task?.projectId, actor: { kind: "agent", id: agentId }, payload: { runId, taskId: run.taskId } });
   return { runId, status: "completed" };

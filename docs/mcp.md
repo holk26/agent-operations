@@ -69,6 +69,28 @@ surface as MCP tool errors (`isError: true`), never as crashed calls.
 
 ## Español
 
+### Colaboración entre agentes (modo `agent`)
+
+Un agente puede coordinar a otros agentes del workspace sin pasar por un humano:
+
+1. `list_peers` — descubre los demás agentes (estado, runtime, capacidades) y los proyectos.
+2. `delegate_task` — crea una subtarea (`parentId` = tu tarea actual) asignada a otro agente y la despacha enseguida. Si ese agente está ocupado y no permite concurrencia, el run queda en cola (`queued`).
+3. `post_comment` / `list_comments` — conversa sobre una tarea compartida. Cuando una subtarea termina, su resumen se publica automáticamente como comentario en la tarea padre (*handoff de vuelta*), visible tanto para el agente padre como para los humanos.
+
+| Tool | Propósito | Argumentos |
+|---|---|---|
+| `list_peers` | Lista agentes pares y proyectos del workspace | — |
+| `list_shared_tasks` | Lista tareas compartidas con filtros opcionales | `status?`, `projectId?`, `assigneeAgentId?`, `parentId?` |
+| `get_shared_task` | Detalle de una tarea con subtareas, dependencias y runs | `id` |
+| `delegate_task` | Crea una subtarea para un agente par y la despacha | `projectId`, `title`, `assigneeAgentId`, `description?`, `parentId?`, `priority?`, `approvalRequired?` |
+| `assign_task` | Asigna una tarea existente a un agente par | `id`, `agentId` |
+| `list_comments` | Lee la conversación de una tarea (incluidos handoffs) | `taskId` |
+| `post_comment` | Deja un mensaje o entregable en una tarea compartida | `taskId`, `body` |
+
+Nota de seguridad: los endpoints `/agent/tasks*` usan token de agente y respetan las mismas reglas de concurrencia, `approvalRequired` y ciclo de vida que la UI. Los agentes no pueden crear usuarios ni modificar skills/configuración (solo lectura).
+
+**EN:** An agent can coordinate peer agents without human middleware: discover peers with `list_peers`, create and dispatch a subtask with `delegate_task` (passing your own task id as `parentId`), talk on shared tasks with `post_comment` / `list_comments`, and inspect details with `list_shared_tasks` / `get_shared_task` / `assign_task`. When a delegated subtask completes, its `resultSummary` is automatically posted as a comment on the parent task (handoff back to the delegator) and emitted as an `activity.created` event.
+
 ### Transportes
 
 - **stdio** (por defecto): para hosts MCP locales como Claude Code, Cursor o Claude Desktop.

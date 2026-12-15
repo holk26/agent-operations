@@ -371,6 +371,44 @@ describe("agent operations platform", () => {
     expect(met.statusCode).toBe(200); expect(met.body).toContain("ao_agents{"); expect(met.body).toContain("ao_tasks{");
     expect((await app.inject({ method: "GET", url: "/metrics" })).statusCode).toBe(401);
   });
+  it("agent collaboration: peer discovery, delegation, shared comments, and subtask handoff", async () => {
+    const aH = (t: string) => ({ authorization: "Bearer " + t, "content-type": "application/json" });
+    const proj = (await req("POST", "/projects", { name: `Collab ${Date.now()}` })).body;
+    const otherProj = (await req("POST", "/projects", { name: `Other ${Date.now()}` })).body;
+    const agentA = (await req("POST", "/agents", { name: `Coordinator ${Date.now()}`, runtimeType: "hermes" })).body;
+    const agentB = (await req("POST", "/agents", { name: `Worker ${Date.now()}`, runtimeType: "muse" })).body;
+    const root = (await req("POST", "/tasks", { projectId: proj.id, title: "Parent goal", assigneeAgentId: agentA.id })).body;
+
+    expect((await req("POST", `/agent/runs/${root.run.id}/ack`, {}, aH(agentA.token))).status).toBe(200);
+    const dir = await req("GET", "/agent/directory", undefined, aH(agentA.token));
+    expect(dir.status).toBe(200);
+    expect(dir.body.selfAgentId).toBe(agentA.id);
+    expect(dir.body.agents.some((a: any) => a.id === agentB.id)).toBe(true);
+    expect("tokenHash" in dir.body.agents[0]).toBe(false);
+
+    const sub = await req("POST", "/agent/tasks", { projectId: proj.id, parentId: root.id, title: "Subtask for B", assigneeAgentId: agentB.id }, aH(agentA.token));
+    expect(sub.status, JSON.stringify(sub.body)).toBe(200);
+    expect(sub.body.parentId).toBe(root.id);
+    expect(sub.body.assigneeAgentId).toBe(agentB.id);
+    expect(sub.body.run.id).toBeTruthy();
+
+    const cross = await req("POST", "/agent/tasks", { projectId: otherProj.id, parentId: root.id, title: "Bad cross-project", assigneeAgentId: agentB.id }, aH(agentA.token));
+    expect(cross.status).toBe(400);
+    expect((await req("POST", `/agent/tasks/${root.id}/comments`, { body: "" }, aH(agentA.token))).status).toBe(400);
+
+    const comment = await req("POST", `/agent/tasks/${root.id}/comments`, { body: "Delegating subtask to B" }, aH(agentA.token));
+    expect(comment.status).toBe(200);
+    expect(comment.body.authorAgentId).toBe(agentA.id);
+
+    const complete = await req("POST", `/agent/runs/${sub.body.run.id}/complete`, { resultSummary: "Finished by B" }, aH(agentB.token));
+    expect(complete.status, JSON.stringify(complete.body)).toBe(200);
+    const parentComments = (await req("GET", `/agent/tasks/${root.id}/comments`, undefined, aH(agentA.token))).body;
+    expect(parentComments.some((c: any) => c.authorAgentId === agentB.id && c.body.includes("Finished by B"))).toBe(true);
+
+    const parentDetail = (await req("GET", `/agent/tasks/${root.id}`, undefined, aH(agentB.token))).body;
+    expect(parentDetail.id).toBe(root.id);
+    expect(parentDetail.subtasks.some((s: any) => s.id === sub.body.id)).toBe(true);
+  });
   it("refresh token rotation: reuse of the old refresh token fails", async () => {
     const login = await app.inject({ method: "POST", url: "/auth/login", headers: { "content-type": "application/json" }, payload: JSON.stringify({ email: "admin@test.local", password: "password-123" }) });
     expect(login.statusCode).toBe(200);

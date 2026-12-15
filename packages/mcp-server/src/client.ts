@@ -63,4 +63,15 @@ export class PlatformClient {
   failRun(runId: string, error: string) { return this.post(`/agent/runs/${runId}/fail`, { error }); }
   blockRun(runId: string, reason: string) { return this.post(`/agent/runs/${runId}/blocked`, { reason }); }
   requestApproval(runId: string, action: string, detail?: string) { return this.post(`/agent/runs/${runId}/approval-requested`, { action, detail }); }
+  // agent-to-agent collaboration (agent token)
+  agentDirectory() { return this.get("/agent/directory"); }
+  listAgentTasks(q: { status?: string; projectId?: string; assigneeAgentId?: string; parentId?: string } = {}) {
+    const sp = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v !== undefined) sp.set(k, String(v));
+    return this.get(`/agent/tasks${sp.toString() ? `?${sp}` : ""}`);
+  }
+  getAgentTask(id: string) { return this.get(`/agent/tasks/${id}`); }
+  createAgentTask(input: Record<string, unknown>) { return this.post("/agent/tasks", input); }
+  assignAgentTask(id: string, agentId: string) { return this.post(`/agent/tasks/${id}/assign`, { agentId }); }
+  listTaskComments(taskId: string) { return this.get(`/agent/tasks/${taskId}/comments`); }
+  postTaskComment(taskId: string, body: string) { return this.post(`/agent/tasks/${taskId}/comments`, { body }); }
 }
