@@ -1,0 +1,102 @@
+# Agent Operations — Dokploy compose for the "apps" server.
+#
+# Dokploy supplies the environment (secrets) and routes the public "web"
+# service through Traefik. Do not publish host ports: Traefik reaches the
+# container over dokploy-network, and Postgres/Redis stay on the default
+# compose network. All secrets must be set in the Dokploy environment; the
+# :? guards make a missing value fail the deploy instead of booting unsafe.
+#
+# MCP is intentionally not in this first deploy: it needs its own HTTP token
+# and a separate public hostname. Add it later as a dedicated service/domain.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: agent_ops
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ao"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      AGENT_TOKEN_PEPPER: ${AGENT_TOKEN_PEPPER:?set AGENT_TOKEN_PEPPER}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://agent-operations.app.moonsbow.com}
+      TRUST_PROXY: "true"
+      EMBED_WORKER: "0"
+      STORAGE_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - default
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    expose:
+      - "80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - default
+      - dokploy-network
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:
+
+networks:
+  dokploy-network:
+    external: true
