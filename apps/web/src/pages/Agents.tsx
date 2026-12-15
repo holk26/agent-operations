@@ -24,9 +24,9 @@ export function Agents() {
       <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(token)}>Copy</Button></div>}
     <details className="rounded-2xl border border-white/[0.07] bg-zinc-900/70 p-4 text-sm text-zinc-400">
       <summary className="cursor-pointer font-medium text-zinc-300">How does an agent connect? (No ports to open)</summary>
-      <p className="mt-2 leading-relaxed">An <strong className="text-zinc-200">agent</strong> is a small program that runs on another computer (your PC, a VPS, a home server…). It connects <em>outward</em> to this platform over the internet, so you don't need to open any ports on that machine. Register it above, copy its token, and on that machine run:</p>
-      <pre className="mt-2 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-200">{`AGENT_TOKEN=<paste-token-from-above> CONTROL_PLANE_URL=${typeof window !== "undefined" ? window.location.origin.replace(":5173", ":3000") : "http://localhost:3000"} pnpm --filter @ao/example-agent start`}</pre>
-      <p className="mt-2">Then it appears here as <strong className="text-zinc-200">online</strong>, and you can assign tasks to it. Prefer MCP? See Settings → “Connect via MCP”.</p>
+      <p className="mt-2 leading-relaxed">An <strong className="text-zinc-200">agent</strong> is a small runner (sidecar) that runs on another computer (your PC, a VPS, a home server…). It connects <em>outward</em> to this platform over the internet, so you don't need to open any ports on that machine. Register it above, copy its token, and on that machine run:</p>
+      <pre className="mt-2 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-200">{`AGENT_TOKEN=<paste-token-from-above> CONTROL_PLANE_URL=${typeof window !== "undefined" ? window.location.origin : "http://localhost:3000"} AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot' pnpm --filter @ao/agent-sidecar-example start`}</pre>
+      <p className="mt-2">Tasks assigned while the runner is offline stay <strong className="text-zinc-200">queued</strong> and are delivered automatically when the sidecar connects. On Linux you can install it as a user service with <code className="text-zinc-300">examples/agent-sidecar/install-systemd.sh</code>. Prefer MCP? See Settings → “Connect via MCP”.</p>
     </details>
     {showReg && <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Register agent">
       <div className="fade-in absolute inset-0 bg-black/60" onClick={() => setShowReg(false)} />
@@ -51,13 +51,14 @@ export function Agents() {
     </div>}
     {q.isLoading ? <Loading /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No agents registered" hint="Register an agent above, then run the SDK on its machine: CONTROL_PLANE_URL=… AGENT_TOKEN=… pnpm --filter @ao/example-agent start" /> :
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((a: any) => <Card key={a.id} className="!p-0 overflow-hidden">
-      <div className="flex items-center gap-3 p-4 pb-3"><span className="relative"><Avatar name={a.name} /><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-zinc-900 ${a.status === "online" || a.status === "working" ? "bg-emerald-400" : a.status === "idle" ? "bg-amber-400" : "bg-red-400"}`} /></span>
+      <div className="flex items-center gap-3 p-4 pb-3"><span className="relative"><Avatar name={a.name} /><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-zinc-900 ${a.status === "online" || a.status === "working" ? "bg-emerald-400" : a.status === "idle" || (a.status === "offline" && a.currentRun?.status === "queued") ? "bg-amber-400" : "bg-red-400"}`} /></span>
         <div className="min-w-0 flex-1"><p className="truncate font-semibold">{a.name}</p><p className="truncate text-xs text-zinc-500">{a.host ?? a.environment ?? "—"}{a.version ? ` · v${a.version}` : ""}</p></div>
-        <Badge tone={statusTone(a.status)} dot>{a.status}</Badge></div>
+        <Badge tone={a.status === "offline" && a.currentRun?.status === "queued" ? "amber" : statusTone(a.status)} dot>{a.status === "offline" && a.currentRun?.status === "queued" ? "waiting for runner" : a.status}</Badge></div>
       <div className="space-y-2.5 px-4 pb-4 text-sm">
         <div className="flex items-center justify-between text-xs text-zinc-500"><span>Runtime</span><span className="font-mono text-zinc-300">{a.runtimeType}</span></div>
         <div className="flex items-center justify-between text-xs text-zinc-500"><span>Last heartbeat</span><span className="text-zinc-300">{timeAgo(a.lastHeartbeatAt)}</span></div>
         <div className="flex flex-wrap gap-1">{(a.capabilities ?? []).length ? a.capabilities.map((c: string) => <Badge key={c} tone="blue">{c}</Badge>) : <span className="text-xs text-zinc-600">No declared capabilities</span>}</div>
+        {a.status === "offline" && <p className="rounded-lg border border-amber-400/20 bg-amber-500/5 px-2.5 py-1.5 text-xs text-amber-200/90">No runner connected{a.currentRun?.status === "queued" ? " — the queued task will run as soon as the sidecar starts." : " — start the sidecar on the agent's machine to bring it online."}</p>}
         {a.currentRun ? <div><div className="mb-1 flex justify-between text-xs"><span className="text-zinc-400">Current run · {a.currentRun.status}</span><span className="tnum text-zinc-300">{a.currentRun.progress}%</span></div><Progress value={a.currentRun.progress} /></div>
           : <p className="text-xs text-zinc-600">Idle — no active run</p>}
         <div className="flex flex-wrap gap-2 pt-1"><Button size="sm" variant="outline" onClick={() => rotate.mutate(a.id)}>Rotate credential</Button>

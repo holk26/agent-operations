@@ -32,7 +32,10 @@ export async function registerWs(app: FastifyInstance, ctx: Ctx) {
     ctx.agentSockets.set(agentId, socket as any);
     await recordHeartbeat(ctx, agentId, "online").catch(() => {});
     const { emitEvent } = await import("./context.js");
+    const { dispatchQueuedRuns } = await import("./dispatch.js");
     await emitEvent(ctx, { type: "agent.connected", actor: { kind: "agent", id: agentId }, payload: { agentId } }).catch(() => {});
+    // Deliver any runs that were queued while this agent's runner was offline.
+    void dispatchQueuedRuns(ctx, agentId).catch(() => {});
     socket.on("message", async (raw: any) => {
       let frame: any;
       try { frame = AgentToServerFrame.parse(JSON.parse(String(raw))); } catch { return; }
