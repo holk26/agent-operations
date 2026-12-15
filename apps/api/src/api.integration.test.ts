@@ -258,6 +258,16 @@ describe("agent operations platform", () => {
     await req("POST", `/tasks/${t.id}/assign`, { userId: uid });
     const notifs = (await req("GET", "/notifications", undefined, uH2)).body;
     expect(notifs.some((n: any) => n.taskId === t.id)).toBe(true);
+    // shared workspace: enriched assignee + named comments, and non-members cannot be assigned
+    const enriched = (await req("GET", `/tasks/${t.id}`, undefined, uH2)).body;
+    expect(enriched.assigneeName).toBe("Teammate");
+    expect(enriched.assigneeKind).toBe("user");
+    const outsider = await req("POST", "/auth/register", { email: `outsider-${Date.now()}@test.local`, password: "password-123", name: "Outsider" }, { "content-type": "application/json" });
+    expect((await req("POST", `/tasks/${t.id}/assign`, { userId: outsider.body.user.id })).status).toBe(409);
+    await req("POST", `/tasks/${t.id}/comments`, { body: "Human + agent thread" });
+    const thread = (await req("GET", `/tasks/${t.id}/comments`, undefined, uH2)).body;
+    expect(thread[0].authorName).toBe("Admin");
+    expect(thread[0].authorKind).toBe("user");
   });
   it("skill & MCP catalog: seeded entries, versioning, agent-token reads, write protection", async () => {
     const skills = (await req("GET", "/skills")).body;
