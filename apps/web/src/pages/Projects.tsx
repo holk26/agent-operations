@@ -6,7 +6,7 @@ import { api, post, patch, del, useAuth } from "../lib/store";
 import { Icon } from "../components/icons";
 import { Loading, QueryError, Stat, eventDot } from "./shared";
 
-function ProjectCard({ p }: { p: any }) {
+function ProjectCard({ p, tasks }: { p: any; tasks: any[] }) {
   const qc = useQueryClient(); const { user } = useAuth();
   const [open, setOpen] = useState(false); const [email, setEmail] = useState(""); const [role, setRole] = useState("viewer"); const [msg, setMsg] = useState("");
   const members = useQuery({ queryKey: ["members", p.id], queryFn: () => api(`/projects/${p.id}/members`), enabled: open });
@@ -15,10 +15,12 @@ function ProjectCard({ p }: { p: any }) {
   const invite = useMutation({ mutationFn: () => post(`/projects/${p.id}/invite`, { email, role }), onSuccess: (r: any) => { setMsg(r.existingUser ? `${email} joined the team` : `Invitation created for ${email} — share this code with them: ${r.inviteToken}`); setEmail(""); members.refetch(); }, onError: (e) => setMsg((e as Error).message) });
   const remove = useMutation({ mutationFn: (uid: string) => del(`/projects/${p.id}/members/${uid}`), onSuccess: () => members.refetch() });
   const setRoleM = useMutation({ mutationFn: ({ uid, role: r }: any) => patch(`/projects/${p.id}/members/${uid}`, { role: r }), onSuccess: () => members.refetch() });
+  const done = tasks.filter((t: any) => t.status === "completed").length;
   return <Card><div className="flex items-center gap-3"><span className="rounded-xl bg-sky-500/15 p-2.5 text-sky-300"><Icon name="folder" className="h-5 w-5" /></span>
-    <div className="min-w-0 flex-1"><p className="truncate font-semibold">{p.name}</p><p className="font-mono text-[11px] text-zinc-600" title={p.id}>{shortId(p.id)}</p></div>
+    <div className="min-w-0 flex-1"><p className="truncate font-semibold">{p.name}</p><p className="text-[11px] text-zinc-500">{tasks.length} tasks · {done} completed</p></div>
     <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>Team</Button></div>
     <p className="mt-3 line-clamp-2 text-sm text-zinc-400">{p.description ?? "No description."}</p>
+    <div className="mt-3"><Link to="/" search={{ projectId: p.id } as never} className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-300 hover:text-emerald-200">Open task board →</Link></div>
     {open && <div className="mt-4 border-t border-white/[0.07] pt-3">
       {members.isLoading ? <Skeleton className="h-16" /> : members.error ? <QueryError error={members.error} /> :
       <ul className="space-y-2">{(members.data ?? []).map((m: any) => <li key={m.id} className="flex flex-wrap items-center gap-2">
@@ -39,14 +41,15 @@ function ProjectCard({ p }: { p: any }) {
   </Card>;
 }
 export function Projects() {
-  const qc = useQueryClient(); const q = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") }); const [name, setName] = useState("");
+  const qc = useQueryClient(); const q = useQuery({ queryKey: ["projects"], queryFn: () => api("/projects") });
+  const tasksQ = useQuery({ queryKey: ["tasks", false], queryFn: () => api("/tasks") }); const [name, setName] = useState("");
   const create = useMutation({ mutationFn: () => post("/projects", { name }), onSuccess: () => { setName(""); qc.invalidateQueries({ queryKey: ["projects"] }); } });
   return <div className="space-y-4"><Card title="New project" action={<span className="text-[11px] normal-case tracking-normal text-zinc-500">people + agents work here</span>}><form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
     <label className="flex-1">Project name<input className="mt-1.5" required placeholder="Core platform" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" /></label>
     <Button type="submit" disabled={create.isPending} className="sm:w-auto"><Icon name="plus" className="h-4 w-4" />Create</Button></form>
     {create.error && <p className="mt-2 text-sm text-red-300">{(create.error as Error).message}</p>}</Card>
     {q.isLoading ? <Loading rows={2} /> : q.error ? <QueryError error={q.error} /> : !(q.data ?? []).length ? <EmptyState title="No projects yet" hint="Create your first project above — tasks and agents are grouped inside it, and your team joins from the Team button on each card." /> :
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((p: any) => <ProjectCard key={p.id} p={p} />)}</div>}</div>;
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(q.data ?? []).map((p: any) => <ProjectCard key={p.id} p={p} tasks={(tasksQ.data ?? []).filter((t: any) => t.projectId === p.id)} />)}</div>}</div>;
 }
 
 

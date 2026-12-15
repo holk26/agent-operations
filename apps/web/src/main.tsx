@@ -53,16 +53,17 @@ function Login() {
     </section></main>;
 }
 const NAV = [
-  ["/", "nav.overview", "grid"], ["/agents", "nav.agents", "cpu"], ["/tasks", "nav.tasks", "kanban"],
-  ["/activity", "nav.activity", "pulse"], ["/runs", "nav.runs", "play"], ["/projects", "nav.projects", "folder"], ["/library", "nav.library", "layers"], ["/settings", "nav.settings", "gear"],
+  ["/", "nav.tasks", "kanban"], ["/projects", "nav.projects", "folder"], ["/activity", "nav.activity", "pulse"],
+  ["/overview", "nav.overview", "grid"], ["/agents", "nav.agents", "cpu"],
+  ["/runs", "nav.runs", "play"], ["/library", "nav.library", "layers"], ["/settings", "nav.settings", "gear"],
 ] as const;
 const TITLES: Record<string, [string, string]> = {
-  "/": ["title.overview", "sub.overview"],
-  "/agents": ["title.agents", "sub.agents"],
-  "/tasks": ["title.tasks", "sub.tasks"],
-  "/activity": ["title.activity", "sub.activity"],
-  "/runs": ["title.runs", "sub.runs"],
+  "/": ["title.tasks", "sub.tasks"],
   "/projects": ["title.projects", "sub.projects"],
+  "/activity": ["title.activity", "sub.activity"],
+  "/overview": ["title.overview", "sub.overview"],
+  "/agents": ["title.agents", "sub.agents"],
+  "/runs": ["title.runs", "sub.runs"],
   "/library": ["title.library", "sub.library"],
   "/settings": ["title.settings", "sub.settings"],
 };
@@ -94,7 +95,7 @@ function Shell() {
   return <div className="min-h-dvh">
     {/* Desktop sidebar */}
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-white/[0.07] bg-zinc-950/95 lg:flex">
-      <div className="flex items-center gap-3 px-5 pb-2 pt-5"><BrandMark /><div className="min-w-0"><p className="truncate text-sm font-bold leading-tight">Agent Operations</p><p className="text-[11px] text-zinc-500">Control plane</p></div></div>
+      <div className="flex items-center gap-3 px-5 pb-2 pt-5"><BrandMark /><div className="min-w-0"><p className="truncate text-sm font-bold leading-tight">Agent Operations</p><p className="text-[11px] text-zinc-500">{t("auth.tagline")}</p></div></div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Primary">{NAV.map(([to, label, icon]) => navLink(to, label, icon))}</nav>
       <div className="border-t border-white/[0.07] p-3">
         <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5"><Avatar name={user?.name ?? user?.email ?? "?"} />
@@ -136,7 +137,7 @@ function Shell() {
 }
 const rootRoute = createRootRoute({ component: Shell });
 const mk = (path: string, comp: any) => createRoute({ getParentRoute: () => rootRoute, path, component: comp });
-const routeTree = rootRoute.addChildren([mk("/", Overview), mk("/agents", Agents), mk("/tasks", Tasks), mk("/activity", Activity), mk("/runs", Runs), mk("/projects", Projects), mk("/library", Library), mk("/settings", Settings)]);
+const routeTree = rootRoute.addChildren([mk("/", Tasks), mk("/overview", Overview), mk("/agents", Agents), mk("/tasks", Tasks), mk("/activity", Activity), mk("/runs", Runs), mk("/projects", Projects), mk("/library", Library), mk("/settings", Settings)]);
 const router = createRouter({ routeTree });
 declare module "@tanstack/react-router" { interface Register { router: typeof router } }
 function App() { const { user } = useAuth(); return user ? <RouterProvider router={router} /> : <Login />; }
