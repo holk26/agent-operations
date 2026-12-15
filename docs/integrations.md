@@ -12,13 +12,13 @@ Hermes runs locally/gateway-style on the user's machine; it does not offer a pub
 - never falls back to shell access.
 Operators typically run the platform SDK sidecar (or `examples/custom-agent`) next to Hermes to bridge tasks in.
 
-## Muse
-Claude Code is a local CLI; it exposes no remote agent registry/dispatch API. The Claude Code adapter mirrors Hermes: probe configured endpoint, dispatch/cancel only via the generic HTTP contract if the operator's wrapper implements it, otherwise report `unsupported` with guidance to run the SDK sidecar in the Claude Code environment.
+## Muse Code (Meta)
+Muse Code is a local coding CLI. It runs headless one-shot prompts via `muse exec "<prompt>"` (and `--json` / `--prompt-file`), and serves local stdio protocols via `muse serve` (MSP) and `muse acp` (ACP) — neither is a remote task-dispatch API. The Muse adapter probes honestly and only dispatches via the generic HTTP contract when an operator wrapper implements it. On a machine that already has Muse Code, run the SDK sidecar with `AGENT_COMMAND='muse exec --disable-approval "$TASK_PROMPT"'`. Muse Code can also consume remote MCP servers (`streamable_http` with URL + headers) once the platform exposes an HTTP MCP endpoint.
 
 ## Contract
 ```ts
 interface AgentAdapter {
-  readonly type: "generic" | "hermes" | "claude-code";
+  readonly type: "generic" | "hermes" | "claude-code" | "muse";
   probe(config): Promise<AdapterProbe>; // {reachable, version?, capabilities, notes}
   dispatch(config, envelope): Promise<{accepted:boolean; reason?:string}>;
   cancel(config, runId): Promise<{accepted:boolean; reason?:string}>;

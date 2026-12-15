@@ -56,6 +56,15 @@ AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot' \
 Secrets live in `~/.config/agent-operations/sidecar.env` (mode `600`). To keep it running
 after logout: `sudo loginctl enable-linger "$USER"`.
 
+## Muse Code (Meta)
+
+```bash
+AGENT_COMMAND='muse exec --disable-approval "$TASK_PROMPT"'
+```
+
+Uses Muse Code's headless mode (`muse exec`); no local MCP proxy is needed. (`muse serve` and
+`muse acp` speak stdio protocols locally, so a remote sidecar on the Muse machine is the bridge.)
+
 ## Your own script
 
 Any executable works — it only needs to read `$TASK_PROMPT` and exit 0 on success:
