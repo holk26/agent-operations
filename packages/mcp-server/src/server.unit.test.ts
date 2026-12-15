@@ -7,7 +7,7 @@ import { detectMode } from "./config.js";
 
 function fakeFetch() {
   return vi.fn(async (url: string, init?: any) => {
-    const json = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body });
+    const json = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: { get: (k: string) => (k.toLowerCase() === "content-type" ? "application/json" : null) }, json: async () => body });
     if (String(url).endsWith("/agents")) return json([{ id: "a1", name: "worker-1", status: "online" }]);
     if (String(url).includes("/agent/runs/")) return json({ ok: true, url: String(url), sent: JSON.parse(init?.body ?? "{}") });
     if (String(url).endsWith("/agent/runs")) return json([{ id: "r1", status: "running" }]);

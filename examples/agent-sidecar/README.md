@@ -32,8 +32,29 @@ Uses Claude Code headless mode. Tip: also read skills from the central Library
 ## Hermes
 
 ```bash
-AGENT_COMMAND='hermes run --prompt "$TASK_PROMPT"'   # adapt to your Hermes CLI flags
+AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot'
 ```
+
+Uses Hermes headless mode (`-q` runs the query and exits on non-TTY).
+
+## Run as a background service (Linux)
+
+On startup the sidecar probes `/health` and `/api/health` (so a dashboard URL such as
+`https://ops.example.com` resolves `https://ops.example.com/api` automatically) and refuses
+non-JSON responses. Reconnects are automatic, and timeout or `task.cancel` kills the whole
+process group so background children are not orphaned.
+
+Install as a systemd **user** service (auto-start on login, restart on crash):
+
+```bash
+CONTROL_PLANE_URL=https://ops.example.com \
+AGENT_TOKEN=<agent-token> \
+AGENT_COMMAND='hermes chat -q "$TASK_PROMPT" --oneshot' \
+  ./examples/agent-sidecar/install-systemd.sh
+```
+
+Secrets live in `~/.config/agent-operations/sidecar.env` (mode `600`). To keep it running
+after logout: `sudo loginctl enable-linger "$USER"`.
 
 ## Your own script
 
@@ -48,6 +69,4 @@ AGENT_COMMAND='./my-agent.sh'
 1. Native sidecar per runtime = this file, changing only `AGENT_COMMAND` and a
    prompt wrapper if the CLI needs different flags or output parsing.
 2. Heartbeat, dispatch, approvals and reporting come free from `@agent-operations/sdk`.
-3. Cancellation: the platform sends `task.cancel` over the socket; a sidecar that
-   spawns long processes should forward SIGTERM the child when cancelled (not yet
-   wired in this example — the run deadline sweeper will time it out regardless).
+3. Cancellation: `task.cancel` and timeouts kill the spawned process group (POSIX); the run deadline sweeper still times out stuck runs as a backstop.

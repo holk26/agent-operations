@@ -3,7 +3,7 @@ import WebSocket from "ws";
 import { AgentClient } from "@agent-operations/sdk";
 import { buildApp } from "./app.js";
 import { agentRuns } from "@ao/database";
-import { sweepTimeoutsAndOffline } from "./lib/dispatch.js";
+import { sweepTimeoutsAndOffline, handleDispatchFailure } from "./lib/dispatch.js";
 import { sentEmails } from "./lib/mailer.js";
 let app: any, base: string, token: string, projectId: string;
 const auth = () => ({ authorization: `Bearer ${token}`, "content-type": "application/json" });
@@ -50,6 +50,29 @@ describe("agent operations platform", () => {
     expect(events.some((e: any) => e.type === "run.completed")).toBe(true);
     const seqs = events.map((e: any) => e.seq); expect(seqs).toEqual([...seqs].sort((a: number, b: number) => a - b));
     const replay = (await req("GET", `/events?after=${seqs[0]}`)).body; expect(replay.every((e: any) => e.seq > seqs[0])).toBe(true);
+    await client.disconnect();
+  }, 60000);
+  it("offline runner: run stays queued on dispatch failure and is delivered when the runner connects", async () => {
+    const agentRes = await req("POST", "/agents", { name: "sleepy-runner", runtimeType: "hermes" });
+    const agentId = agentRes.body.id;
+    const task = (await req("POST", "/tasks", { projectId, title: "Run after wakeup" })).body;
+    const assigned = await req("POST", `/tasks/${task.id}/assign`, { agentId });
+    const runId = assigned.body.run.id;
+    await waitFor(async () => (await req("GET", `/runs/${runId}`)).body.status === "queued");
+    await handleDispatchFailure(app.ctx, runId, "Agent offline — waiting for runner connection", { offline: true });
+    const queuedRun = (await req("GET", `/runs/${runId}`)).body;
+    expect(queuedRun.status).toBe("queued");
+    expect(queuedRun.error).toContain("waiting for runner");
+    expect(queuedRun.finishedAt).toBeNull();
+    const stillAssigned = (await req("GET", `/tasks/${task.id}`)).body;
+    expect(stillAssigned.status).toBe("todo");
+    expect(stillAssigned.assigneeAgentId).toBe(agentId);
+    let received = "";
+    const client = new AgentClient({ endpoint: base, token: agentRes.body.token, heartbeatMs: 2000, handler: async (t) => { received = t.title; return { summary: "woke up and finished" }; } });
+    await client.connect();
+    await waitFor(async () => (await req("GET", `/runs/${runId}`)).body.status === "completed");
+    expect(received).toBe("Run after wakeup");
+    expect((await req("GET", `/runs/${runId}`)).body.resultSummary).toBe("woke up and finished");
     await client.disconnect();
   }, 60000);
   it("failed run returns task to todo (never permanently failed)", async () => {

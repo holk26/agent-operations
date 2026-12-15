@@ -1,13 +1,27 @@
 /** Minimal REST client for the Agent Operations platform (used by the MCP tools). */
+export async function parsePlatformJson(res: Response | { ok: boolean; status: number; headers?: { get?(name: string): string | null }; json(): Promise<unknown> }, url: string): Promise<any> {
+  const contentType = res.headers?.get?.("content-type")?.toLowerCase() ?? "";
+  if (contentType && !contentType.includes("application/json") && !contentType.includes("+json")) {
+    const base = url.replace(/\/$/, "");
+    const hint = !base.endsWith("/api") ? ` If ${base} serves the web dashboard, set PLATFORM_URL to ${base}/api.` : "";
+    throw new Error(`Expected JSON from ${url}, got ${contentType || "a non-JSON response"}.${hint}`);
+  }
+  let body: any;
+  try { body = await res.json(); }
+  catch { throw new Error(`Invalid JSON response from ${url} (HTTP ${res.status}).`); }
+  if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status} on ${url}`);
+  return body;
+}
+
 export class PlatformClient {
   constructor(private opts: { baseUrl: string; token: string; fetchImpl?: typeof fetch }) {}
   private async request(path: string, init: RequestInit = {}): Promise<any> {
     const f = this.opts.fetchImpl ?? fetch;
-    const res = await f(`${this.opts.baseUrl}${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${this.opts.token}`, ...(init.headers ?? {}) } });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status} on ${path}`);
-    return body;
+    const url = `${this.opts.baseUrl.replace(/\/$/, "")}${path}`;
+    const res = await f(url, { ...init, headers: { "content-type": "application/json", authorization: ["Bearer", this.opts.token].join(" "), ...init?.headers } });
+    return parsePlatformJson(res, url);
   }
+  health() { return this.get("/health"); }
   private get(path: string) { return this.request(path); }
   private post(path: string, body: unknown = {}) { return this.request(path, { method: "POST", body: JSON.stringify(body) }); }
   private patch(path: string, body: unknown) { return this.request(path, { method: "PATCH", body: JSON.stringify(body) }); }

@@ -21,32 +21,54 @@ export async function relayOutboxOnce(ctx: Ctx, queue?: Queue): Promise<number> 
   return n;
 }
 function ctxLog(ctx: Ctx, e: unknown) { (ctx as any).log?.error?.(e); }
+/** Raised when an agent has no connected runner (WebSocket or accepted webhook) yet. */
+export class AgentOfflineError extends Error {
+  constructor(agentId: string, runId: string) {
+    super(`Agent ${agentId} offline — waiting for runner connection (run ${runId})`);
+    this.name = "AgentOfflineError";
+  }
+}
+const inFlight = new Set<string>();
 export async function processDispatch(ctx: Ctx, runId: string): Promise<void> {
   const db: any = ctx.db;
+  if (inFlight.has(runId)) return;
   const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
-  if (!run || ["completed", "failed", "cancelled", "timed_out"].includes(run.status)) return;
-  const [task] = await db.select().from(tasks).where(eq(tasks.id, run.taskId));
-  const [agent] = await db.select().from(agents).where(eq(agents.id, run.agentId));
-  if (!task || !agent) throw new Error("run/task/agent missing");
-  await db.update(agentRuns).set({ attempts: (run.attempts ?? 0) + 1, updatedAt: new Date() }).where(eq(agentRuns.id, runId));
-  const frame = { type: "task.dispatch" as const, runId, taskId: task.id, title: task.title, description: task.description ?? null, requestId: randomUUID() };
-  let delivered = false;
-  // 1) local socket
-  const sock = ctx.agentSockets.get(agent.id);
-  if (sock && (sock as any).readyState === 1) { sock.send(JSON.stringify(frame)); delivered = true; }
-  // 2) redis-routed to another API instance holding the socket
-  if (!delivered && ctx.publisher) {
-    delivered = await redisDeliver(ctx, agent.id, frame);
+  if (!run || run.status !== "queued") return;
+  inFlight.add(runId);
+  try {
+    const [task] = await db.select().from(tasks).where(eq(tasks.id, run.taskId));
+    const [agent] = await db.select().from(agents).where(eq(agents.id, run.agentId));
+    if (!task || !agent) throw new Error("run/task/agent missing");
+    await db.update(agentRuns).set({ attempts: (run.attempts ?? 0) + 1, updatedAt: new Date() }).where(eq(agentRuns.id, runId));
+    const frame = { type: "task.dispatch" as const, runId, taskId: task.id, title: task.title, description: task.description ?? null, requestId: randomUUID() };
+    let delivered = false;
+    // 1) local socket
+    const sock = ctx.agentSockets.get(agent.id);
+    if (sock && (sock as any).readyState === 1) { sock.send(JSON.stringify(frame)); delivered = true; }
+    // 2) redis-routed to another API instance holding the socket
+    if (!delivered && ctx.publisher) {
+      delivered = await redisDeliver(ctx, agent.id, frame);
+    }
+    // 3) generic HTTP webhook adapter
+    if (!delivered && agent.webhookUrl) {
+      const adapter = adapterFor(agent.runtimeType);
+      const r = await adapter.dispatch({ endpoint: agent.webhookUrl }, { runId, taskId: task.id, title: task.title, description: task.description });
+      delivered = r.accepted;
+    }
+    if (!delivered) throw new AgentOfflineError(agent.id, runId);
+    await db.update(agentRuns).set({ status: "dispatched", error: null, startedAt: run.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, runId));
+    await emitEvent(ctx, { type: "run.started", projectId: task.projectId, actor: { kind: "system", id: "dispatch" }, payload: { runId, taskId: task.id, agentId: agent.id } });
+  } finally {
+    inFlight.delete(runId);
   }
-  // 3) generic HTTP webhook adapter
-  if (!delivered && agent.webhookUrl) {
-    const adapter = adapterFor(agent.runtimeType);
-    const r = await adapter.dispatch({ endpoint: agent.webhookUrl }, { runId, taskId: task.id, title: task.title, description: task.description });
-    delivered = r.accepted;
-  }
-  if (!delivered) throw new Error(`Agent ${agent.id} unreachable for dispatch of run ${runId}`);
-  await db.update(agentRuns).set({ status: "dispatched", startedAt: run.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, runId));
-  await emitEvent(ctx, { type: "run.started", projectId: task.projectId, actor: { kind: "system", id: "dispatch" }, payload: { runId, taskId: task.id, agentId: agent.id } });
+}
+/** Deliver queued runs for an agent as soon as its runner connects. */
+export async function dispatchQueuedRuns(ctx: Ctx, agentId: string): Promise<number> {
+  const db: any = ctx.db;
+  const rows = await db.select().from(agentRuns).where(eq(agentRuns.agentId, agentId));
+  const queued = rows.filter((r: any) => r.status === "queued");
+  for (const r of queued) await processDispatch(ctx, r.id).catch((e) => ctxLog(ctx, e));
+  return queued.length;
 }
 async function redisDeliver(ctx: Ctx, agentId: string, frame: unknown): Promise<boolean> {
   if (!ctx.redis || !ctx.publisher) return false;
@@ -59,19 +81,25 @@ async function redisDeliver(ctx: Ctx, agentId: string, frame: unknown): Promise<
     return await reply;
   } catch { return false; } finally { await sub.quit().catch(() => {}); }
 }
-export async function handleDispatchFailure(ctx: Ctx, runId: string, error: string) {
+export async function handleDispatchFailure(ctx: Ctx, runId: string, error: string, opts: { offline?: boolean } = {}) {
   const db: any = ctx.db;
   const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId)); if (!run) return;
   if (["completed", "cancelled", "timed_out", "failed"].includes(run.status)) return;
-  await db.update(agentRuns).set({ status: "failed", error: error.slice(0, 20000), finishedAt: new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, runId));
   const [task] = await db.select().from(tasks).where(eq(tasks.id, run.taskId));
+  if (opts.offline) {
+    // Keep the run queued and the task assigned: a sleeping/offline runner should not fail the run.
+    await db.update(agentRuns).set({ status: "queued", error: "Agent offline — waiting for runner connection", updatedAt: new Date() }).where(eq(agentRuns.id, runId));
+    if (task) await emitEvent(ctx, { type: "task.progress", projectId: task.projectId, actor: { kind: "system", id: "dispatch" }, payload: { runId, taskId: task.id, agentId: run.agentId, progress: run.progress, message: "Agent offline — task queued until the runner connects" } });
+    return;
+  }
+  await db.update(agentRuns).set({ status: "failed", error: error.slice(0, 20000), finishedAt: new Date(), updatedAt: new Date() }).where(eq(agentRuns.id, runId));
   // Failed run != permanently failed task: return it to todo for reassignment/retry.
   if (task && !["completed", "cancelled"].includes(task.status)) await db.update(tasks).set({ status: "todo", assigneeAgentId: null, version: (task.version ?? 1) + 1, updatedAt: new Date() }).where(eq(tasks.id, task.id));
   if (task) await emitEvent(ctx, { type: "run.failed", projectId: task.projectId, actor: { kind: "system", id: "dispatch" }, payload: { runId, taskId: task.id, agentId: run.agentId, error } });
 }
 export function startQueueWorker(ctx: Ctx, queue: Queue, connection: any): Worker {
   const worker = new Worker(QUEUE_NAME, async (job) => { await processDispatch(ctx, String(job.data.runId)); }, { connection, concurrency: 10 });
-  worker.on("failed", async (job, err) => { if (job && job.attemptsMade >= (job.opts.attempts ?? 5)) await handleDispatchFailure(ctx, String(job.data.runId), err.message).catch(() => {}); });
+  worker.on("failed", async (job, err) => { if (job && job.attemptsMade >= (job.opts.attempts ?? 5)) await handleDispatchFailure(ctx, String(job.data.runId), err.message, { offline: err instanceof AgentOfflineError }).catch(() => {}); });
   return worker;
 }
 export function makeQueue(connection: any): Queue { return new Queue(QUEUE_NAME, { connection }); }
