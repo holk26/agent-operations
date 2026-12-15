@@ -21,5 +21,5 @@ describe("hermes / claude-code adapters are honest about capabilities", () => {
       const d = await a.dispatch({}, { runId: crypto.randomUUID(), taskId: crypto.randomUUID(), title: "t" }); expect(d.accepted).toBe(false);
     }
   });
-  it("adapterFor maps types", () => { expect(adapterFor("hermes").type).toBe("hermes"); expect(adapterFor("claude-code").type).toBe("claude-code"); expect(adapterFor("whatever").type).toBe("generic"); });
+  it("adapterFor maps types", () => { expect(adapterFor("hermes").type).toBe("hermes"); expect(adapterFor("claude-code").type).toBe("claude-code"); expect(adapterFor("muse").type).toBe("muse"); expect(adapterFor("whatever").type).toBe("generic"); });
 });

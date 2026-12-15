@@ -38,7 +38,7 @@ export function Agents() {
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <label>Name<input className="mt-1.5" required autoFocus placeholder="worker-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Agent name" /></label>
           <div className="grid grid-cols-2 gap-3">
-            <label>Runtime<select className="mt-1.5" value={form.runtimeType} onChange={(e) => setForm({ ...form, runtimeType: e.target.value })} aria-label="Runtime"><option>generic</option><option>hermes</option><option>claude-code</option><option>custom</option></select></label>
+            <label>Runtime<select className="mt-1.5" value={form.runtimeType} onChange={(e) => setForm({ ...form, runtimeType: e.target.value })} aria-label="Runtime"><option>generic</option><option>hermes</option><option>claude-code</option><option>muse</option><option>custom</option></select></label>
             <label>Capabilities<input className="mt-1.5" placeholder="code, tools" value={form.capabilities} onChange={(e) => setForm({ ...form, capabilities: e.target.value })} aria-label="Capabilities" /></label>
           </div>
           {create.error && <p role="alert" className="rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{(create.error as Error).message}</p>}

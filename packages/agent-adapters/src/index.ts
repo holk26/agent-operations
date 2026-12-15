@@ -1,5 +1,5 @@
 import { z } from "zod";
-export const AdapterType = z.enum(["generic", "hermes", "claude-code"]);
+export const AdapterType = z.enum(["generic", "hermes", "claude-code", "muse"]);
 export type AdapterType = z.infer<typeof AdapterType>;
 export interface DispatchEnvelope { runId: string; taskId: string; title: string; description?: string | null; }
 export interface AdapterProbe { reachable: boolean; version?: string; capabilities: string[]; notes: string; }
@@ -47,6 +47,8 @@ export class HermesAdapter extends GenericHttpAdapter { override readonly type =
   override async probe(config: AdapterConfig): Promise<AdapterProbe> { const p = await super.probe(config); return { ...p, capabilities: p.reachable && p.capabilities.includes("dispatch") ? p.capabilities : [], notes: `${p.notes} Hermes has no native remote-dispatch API; run the platform SDK sidecar next to Hermes, or a wrapper implementing POST /dispatch.` }; } }
 export class ClaudeCodeAdapter extends GenericHttpAdapter { override readonly type = "claude-code" as const;
   override async probe(config: AdapterConfig): Promise<AdapterProbe> { const p = await super.probe(config); return { ...p, capabilities: p.reachable && p.capabilities.includes("dispatch") ? p.capabilities : [], notes: `${p.notes} Claude Code is a local CLI with no remote dispatch API; run the platform SDK inside its environment.` }; } }
+export class MuseAdapter extends GenericHttpAdapter { override readonly type = "muse" as const;
+  override async probe(config: AdapterConfig): Promise<AdapterProbe> { const p = await super.probe(config); return { ...p, capabilities: p.reachable && p.capabilities.includes("dispatch") ? p.capabilities : [], notes: `${p.notes} Muse Code exposes local stdio protocols (muse serve / acp) and headless 'muse exec'; run the platform sidecar with AGENT_COMMAND='muse exec "$TASK_PROMPT"' on the Muse machine.` }; } }
 export function adapterFor(type: string): AgentAdapter {
-  switch (type) { case "hermes": return new HermesAdapter(); case "claude-code": return new ClaudeCodeAdapter(); default: return new GenericHttpAdapter(); }
+  switch (type) { case "hermes": return new HermesAdapter(); case "claude-code": return new ClaudeCodeAdapter(); case "muse": return new MuseAdapter(); default: return new GenericHttpAdapter(); }
 }
