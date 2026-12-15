@@ -1,10 +1,14 @@
 # Agent Operations — Dokploy compose for the "apps" server.
 #
 # Dokploy supplies the environment (secrets) and routes the public "web"
-# service through Traefik. Do not publish host ports: Traefik reaches the
-# container over dokploy-network, and Postgres/Redis stay on the default
-# compose network. All secrets must be set in the Dokploy environment; the
-# :? guards make a missing value fail the deploy instead of booting unsafe.
+# service through Traefik. This file lives at the repo root on purpose: Dokploy
+# resolves build contexts relative to the compose file, so the existing
+# apps/*/Dockerfiles paths work without a prefix.
+#
+# Do not publish host ports: Traefik reaches the container over dokploy-network,
+# and Postgres/Redis stay on the default compose network. All secrets must be
+# set in the Dokploy environment; the :? guards make a missing value fail the
+# deploy instead of booting unsafe.
 #
 # MCP is intentionally not in this first deploy: it needs its own HTTP token
 # and a separate public hostname. Add it later as a dedicated service/domain.
