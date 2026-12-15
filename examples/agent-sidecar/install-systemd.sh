@@ -11,9 +11,9 @@ ENV_FILE="$ENV_DIR/sidecar.env"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_FILE="$UNIT_DIR/agent-operations-sidecar.service"
 
-PNPM_BIN="$(command -v pnpm || true)"
-if [[ -z "$PNPM_BIN" ]]; then
-  echo "error: pnpm not found in PATH" >&2
+TSX_BIN="$REPO_ROOT/examples/agent-sidecar/node_modules/.bin/tsx"
+if [[ ! -x "$TSX_BIN" ]]; then
+  echo "error: $TSX_BIN not found — run 'pnpm install' in the repo first" >&2
   exit 1
 fi
 
@@ -45,7 +45,8 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=$REPO_ROOT
 EnvironmentFile=$ENV_FILE
-ExecStart=$PNPM_BIN --filter @ao/agent-sidecar-example start
+# Run tsx directly: avoids pnpm's pre-run auto-install (and global supply-chain policy prompts) in systemd.
+ExecStart=$TSX_BIN examples/agent-sidecar/src/index.ts
 Restart=always
 RestartSec=5
 
