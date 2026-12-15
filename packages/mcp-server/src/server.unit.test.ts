@@ -60,6 +60,17 @@ describe("agent mode tools", () => {
     expect(names).not.toContain("create_task");
     await mcp.close();
   });
+  it("exposes agent-to-agent collaboration tools in agent mode only", async () => {
+    const mcp = await connect("agent");
+    const names = (await mcp.listTools()).tools.map((t) => t.name);
+    for (const tool of ["list_peers", "list_shared_tasks", "get_shared_task", "delegate_task", "assign_task", "list_comments", "post_comment"]) expect(names).toContain(tool);
+    await mcp.close();
+    const userMcp = await connect("user");
+    const userNames = (await userMcp.listTools()).tools.map((t) => t.name);
+    expect(userNames).not.toContain("delegate_task");
+    expect(userNames).not.toContain("post_comment");
+    await userMcp.close();
+  });
   it("report_progress forwards to the agent REST endpoint", async () => {
     const mcp = await connect("agent");
     const runId = crypto.randomUUID();
