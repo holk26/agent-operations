@@ -3,7 +3,7 @@ RUN corepack enable && corepack prepare pnpm@11.9.0 --activate
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile --config.minimum-release-age=0 || pnpm install --config.minimum-release-age=0
-RUN pnpm --filter @ao/api build || true
+RUN pnpm --config.minimum-release-age=0 --filter @ao/api build || true
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@ao/api", "start"]
 
